@@ -88,6 +88,10 @@ function activeLockTurno(){ // il turno (se c'è) che blocca ADESSO le formazion
 // Dopo «Chiudi giornata» le formazioni sono vuote; gli utenti le reinseriscono solo quando c'è la foto del calendario della nuova giornata
 function attesaCalendario(){const c=S.calendar&&S.calendar[S.giornata];return !(c&&(c.photos||[]).length)}
 function lineupsLockedForUsers(){return attesaCalendario()||!!activeLockTurno()}
+function turno1(){return turniOf(S.giornata).find(x=>x.n===1)}
+// Chi non ha schierato nessuno quando inizia il turno 1 riceve dal database la formazione del turno 1
+// della giornata precedente: resta bloccata per tutta la giornata.
+function recuperata(t){const t1=turno1();return t.recuperata===S.giornata&&!!t1&&Date.now()>=new Date(t1.lockAt).getTime()}
 // Chi ha già giocato si misura sulla formazione com'era all'ultimo blocco automatico (inizio di un turno):
 // finché non ne scatta un altro si può spostare e riportare dov'era, anche passando dalla panchina.
 function ultimoBlocco(){const now=Date.now();return turniOf(S.giornata).reduce((a,x)=>now>=new Date(x.lockAt).getTime()?Math.max(a,x.n):a,0)}
@@ -97,7 +101,7 @@ function fissaRiferimento(t){ // da chiamare prima di ogni modifica
   if(b&&riferimento(t)===t)t.rif={g:S.giornata,turno:b,starters:t.starters.slice(),bench:t.bench.slice(),captain:t.captain??0};
 }
 function eraCapitano(t,nome){const r=riferimento(t);return norm(r.starters[r.captain??0]||'')===norm(nome)}
-function svuotaFormazioni(){S.teams.forEach(t=>{t.starters=t.starters.map(()=>'');t.bench=Array(Math.max(4,t.bench.length)).fill('');t.coach='';t.captain=0;t.rif=null})}
+function svuotaFormazioni(){S.teams.forEach(t=>{t.starters=t.starters.map(()=>'');t.bench=Array(Math.max(4,t.bench.length)).fill('');t.coach='';t.captain=0;t.rif=null;t.recuperata=null;t.recuperataDa=null})}
 // Partita "che conta" per una squadra NBA nella giornata corrente, letta dal calendario:
 // turno in cui gioca, se in casa o in trasferta, e contro chi. Una squadra può comparire più
 // volte nella foto del calendario (es. per via di partite ravvicinate), ma ne conta solo una
@@ -147,9 +151,9 @@ function ensureRosterFreeze(){
   if(window.claude&&window.claude.use&&!FORM_READY)return;
   const g=S.giornata;
   const en=calEntry(g);
-  if(en.frozen)return;
-  const t1=turniOf(g).find(x=>x.n===1);
-  if(!t1||Date.now()<new Date(t1.lockAt).getTime())return;
+  const t1=turno1(),futuro=!!t1&&Date.now()<new Date(t1.lockAt).getTime();
+  if(en.frozen){if(futuro){delete en.frozen;save()}return}
+  if(!t1||futuro)return;
   en.frozen=S.teams.map(x=>({pool:[...x.starters,...x.bench],coach:x.coach}));
   save();
 }
@@ -170,7 +174,7 @@ function applyReadOnlyUI(){
   document.body.classList.toggle('readonly',ro);
   if(!ro)return;
   document.querySelectorAll(MUT_SEL).forEach(el=>{if('disabled' in el)el.disabled=true});
-  if(!canEditTeam(ui.team)||lineupsLockedForUsers())document.querySelectorAll('#view [data-cap],#view [data-slot]').forEach(el=>{if('disabled' in el)el.disabled=true});
+  if(!canEditTeam(ui.team)||lineupsLockedForUsers()||recuperata(S.teams[ui.team]))document.querySelectorAll('#view [data-cap],#view [data-slot]').forEach(el=>{if('disabled' in el)el.disabled=true});
 }
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function load(){
@@ -400,7 +404,7 @@ function applyLineups(text){
     const oldCaptainName=team.starters[team.captain??0];
     const newStarters=team.starters.slice();
     r.starters.forEach((n,i)=>{if(n)newStarters[i]=n;else issues.push(labels[i]+(newStarters[i]?' non riconosciuto, lasciato il precedente':' non riconosciuto, lasciato vuoto'))});
-    team.starters=newStarters;team.rif=null; // la formazione incollata dal forum vale come nuova
+    team.starters=newStarters;team.rif=null;team.recuperata=null;team.recuperataDa=null; // la formazione incollata dal forum vale come nuova
     {
       const used=new Set(newStarters.map(n=>norm(n)));
       const nb=[];
@@ -1126,7 +1130,8 @@ function viewSquadre(){
   const mine=canEditTeam(ui.team);
   const lockT=(!AUTH.isOwner)?activeLockTurno():null;
   const attesa=!AUTH.isOwner&&attesaCalendario();
-  const canEdit=mine&&!lockT&&!attesa;
+  const rec=recuperata(t);
+  const canEdit=mine&&!lockT&&!attesa&&!(rec&&!AUTH.isOwner);
   const en=calEntry(S.giornata);
   // Dall'inizio del turno 1 della giornata la rosa schierabile (titolari+sesto+panchina) si
   // congela: per chi non è amministratore si può solo riordinare tra i giocatori già scelti,
@@ -1218,8 +1223,9 @@ function viewSquadre(){
     ${ui.lineupMsg?`<div class="status" style="white-space:pre-line">${esc(ui.lineupMsg)}</div>`:''}
   </details>`:'';
   const editBtnHtml=canEdit?`<button id="editBtn" class="${ui.edit?'primary':''}">${ui.edit?'Fatto':'Modifica formazione'}</button>`:'';
-  const lockBanner=(mine&&lockT)?`<div class="warnbox">Formazione bloccata: il turno ${lockT.n} è iniziato. Si sblocca quando l'amministratore pubblica i voti di quel turno (sezione Calendario).</div>`:'';
-  const frozenBanner=frozen?`<div class="warnbox">La rosa di questa giornata è congelata dall'inizio del turno 1: puoi solo spostare tra i giocatori già scelti allora (titolari, sesto uomo e panchina), e l'allenatore non può più cambiare per il resto della giornata.</div>`:'';
+  const lockBanner=(mine&&lockT&&!rec)?`<div class="warnbox">Formazione bloccata: il turno ${lockT.n} è iniziato. Si sblocca quando l'amministratore pubblica i voti di quel turno (sezione Calendario).</div>`:'';
+  const frozenBanner=(frozen&&!rec)?`<div class="warnbox">La rosa di questa giornata è congelata dall'inizio del turno 1: puoi solo spostare tra i giocatori già scelti allora (titolari, sesto uomo e panchina), e l'allenatore non può più cambiare per il resto della giornata.</div>`:'';
+  const recBanner=rec?`<div class="warnbox">Formazione non inserita prima del turno 1: vale quella del turno 1 della giornata ${t.recuperataDa}, bloccata per tutta la giornata.${AUTH.isOwner?' Solo tu, da amministratore, puoi correggerla.':''}</div>`:'';
   const attesaBanner=attesa?`<div class="warnbox">Le formazioni della giornata ${S.giornata} si aprono quando l'amministratore carica il calendario.</div>`:'';
   const noMatchupHint=(!attesa&&!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">${!AUTH.isOwner?'Turni e avversari non ancora inseriti: la foto è in Calendario.':attesaCalendario()?'Carica il calendario di questa giornata nella scheda Calendario.':'Avversari non ancora inseriti: manda la foto del calendario in chat.'}</p>`:'';
   return `${quickHtml}${chips}<section class="card">
@@ -1227,6 +1233,7 @@ function viewSquadre(){
     <button id="exTeam" aria-label="Esporta immagine">Immagine</button>${editBtnHtml}</div>
     <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
     ${attesaBanner}
+    ${recBanner}
     ${lockBanner}
     ${frozenBanner}
     ${noMatchupHint}
@@ -1892,10 +1899,10 @@ document.addEventListener('click',async e=>{
     case 'closeNo':ui.confirm=false;return render();
     case 'closeYes':{
       const res=dayResults().sort((a,b)=>b.total-a.total);
-      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0,rif:t.rif||null}))};
+      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0,rif:t.rif||null,recuperata:t.recuperata||null,recuperataDa:t.recuperataDa||null}))};
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
-      S.giornata++;S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
+      S.giornata++;calEntry(S.giornata).apertura=new Date().toISOString();S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
       ui.edit=false;ui.confirm=false;ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
     case 'undoBtn':{
       const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
@@ -2084,6 +2091,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(AUTH.ready&&!AUTH.isOwner&&recuperata(S.teams[ui.team])&&(t.dataset.cap!==undefined||t.dataset.slot!==undefined)){toast('Formazione recuperata: è bloccata per tutta la giornata');render();return}
   const ownTeam=!AUTH.isOwner&&canEditTeam(ui.team)&&!lineupsLockedForUsers();
   if(AUTH.ready&&!AUTH.isOwner&&!ownTeam&&(t.dataset.cap!==undefined||t.dataset.slot!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
   if(AUTH.ready&&!AUTH.isOwner&&(t.dataset.cred!==undefined||t.dataset.coach!==undefined||t.dataset.tot!==undefined||t.dataset.turnoat!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
@@ -2224,10 +2232,11 @@ function applyFormDocsToS(){
     if(typeof d.coach==='string')team.coach=d.coach;
     if(typeof d.captain==='number')team.captain=d.captain;
     if('rif' in d)team.rif=d.rif;
+    if('recuperata' in d){team.recuperata=d.recuperata;team.recuperataDa=d.recuperataDa}
   });
 }
 let formPushBusy={},formPushAgain={};
-function formDoc(i){const t=S.teams[i];return{teamIndex:i,starters:clone(t.starters),bench:clone(t.bench),coach:t.coach,captain:t.captain??0,rif:t.rif||null,updatedAt:new Date().toISOString()}}
+function formDoc(i){const t=S.teams[i];return{teamIndex:i,starters:clone(t.starters),bench:clone(t.bench),coach:t.coach,captain:t.captain??0,rif:t.rif||null,recuperata:t.recuperata||null,recuperataDa:t.recuperataDa||null,updatedAt:new Date().toISOString()}}
 // dopo un cambio dell'amministratore a tutte le squadre: aggiorna anche le formazioni di chi ha scelto la squadra
 function syncAllFormations(){
   if(!AUTH.isOwner||!(window.claude&&window.claude.use))return;

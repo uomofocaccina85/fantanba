@@ -1,2 +1,2 @@
 // indirizzo e chiave pubblica del progetto Supabase: i dati sono protetti dalle regole di accesso
-window.FANTA_CONFIG={url:'https://ujzbezwayjbedtzpdttp.supabase.co',key:'sb_publishable_PBW3lWBM6_ejwMIUfGaqcA_Y6GL2Emw',versione:'8b1271c5cc'};
+window.FANTA_CONFIG={url:'https://ujzbezwayjbedtzpdttp.supabase.co',key:'sb_publishable_PBW3lWBM6_ejwMIUfGaqcA_Y6GL2Emw',versione:'54cf9aef54'};
