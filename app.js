@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
@@ -966,7 +966,7 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['penalita','Penalità'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
+const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['penalita','Penalità'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['news','News'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
@@ -1836,6 +1836,42 @@ function viewInfortuni(){
     ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
   </section>`;
 }
+/* ---------- news NBA: ogni minuto il database legge NBC Sports e scrive league/news ---------- */
+let NEWS=null,newsAltro='';
+const NEWS_TIPI={Injury:'Infortunio',Transaction:'Mercato'};
+function quandoNews(iso){
+  const d=new Date(iso);if(isNaN(d))return'';
+  const giorno=x=>x.toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit'});
+  const ora=d.toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});
+  if(giorno(d)===giorno(new Date()))return'oggi '+ora;
+  if(giorno(d)===giorno(new Date(Date.now()-864e5)))return'ieri '+ora;
+  return giorno(d)+' '+ora;
+}
+function newsTable(){
+  const tutte=(NEWS&&NEWS.items)||[];
+  if(!tutte.length)return'<p class="sub">Le notizie non sono ancora arrivate.</p>';
+  // quale squadra del fanta ha il giocatore in rosa
+  const di=new Map();
+  S.teams.forEach((t,i)=>(S.rose[t.name]||[]).forEach(p=>di.set(faKey(p.n),i)));
+  const q=norm(ui.newsFilter||'');
+  const rows=tutte.map(x=>({x,i:di.get(faKey(x.p))}))
+    .filter(({x,i})=>!q||[x.p,x.sq,x.h,i!=null?S.teams[i].name:''].some(v=>norm(v||'').includes(q)))
+    .map(({x,i})=>{
+      const chi=i!=null?`<span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:'';
+      const titolo=/^https:\/\/www\.nbcsports\.com\//.test(x.u)?`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.h)}</a>`:esc(x.h);
+      const sotto=[quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · ');
+      return `<tr><td><div class="nnome">${esc(x.p||'—')}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${titolo}<div class="det">${esc(sotto)}</div></td></tr>`;
+    });
+  if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
+  return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+function viewNews(){
+  return `<section class="card"><h2>News NBA</h2>
+    <p class="sub">${NEWS&&NEWS.at?'Ultima novità: '+esc(quandoNews(NEWS.at))+' · ':''}fonte NBC Sports</p>
+    <input id="newsFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca nelle news" value="${esc(ui.newsFilter||'')}" style="margin-bottom:8px">
+    <div id="newsBody">${newsTable()}</div>
+  </section>`;
+}
 function viewAltro(){
   const previewCard=REAL_IS_OWNER?`<section class="card"><h2>Anteprima</h2>
     <p class="sub">Guarda l'app come la vede un utente normale: puoi cambiare solo la tua squadra, senza le schede Giornata, Scambi e Dati. Torni amministratore col pulsante che compare in alto.</p>
@@ -1862,10 +1898,10 @@ function render(){
   fixTeamCodes();
   ensureRosterFreeze();
   renderNav();
-  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
+  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,news:viewNews,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
-  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter')?fe.id:null;
+  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
   $('#view').innerHTML=avvisoPenalita()+v;
   applyReadOnlyUI();
@@ -2127,6 +2163,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='injuryPaste')ui.injuryPaste=e.target.value;
   if(e.target.id==='numPaste')ui.numPaste=e.target.value;
   if(e.target.id==='injuryFilter'){ui.injuryFilter=e.target.value;render()}
+  if(e.target.id==='newsFilter'){ui.newsFilter=e.target.value;const el=document.getElementById('newsBody');if(el)el.innerHTML=newsTable()}
   if(e.target.id==='faFilter'){ui.faFilter=e.target.value;const el=document.getElementById('faList');if(el)el.innerHTML=faRowsHtml(faFiltered(faList()))}
 });
 document.addEventListener('change',e=>{
@@ -2178,7 +2215,7 @@ document.addEventListener('change',e=>{
   }
 });
 /* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
-const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','faFilter','faRole'];
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','faFilter','faRole'];
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
@@ -2242,6 +2279,11 @@ async function bootCloud(){
   }catch(e){}
   try{
     db.collection('league').onSnapshot(qs=>{
+      const nd=qs.docs.find(d=>d.id==='news'&&d.exists),news=nd?nd.data():null;
+      if(news&&(!NEWS||news.at!==NEWS.at)){NEWS=news;if(ui.tab==='news')render()}
+      const altro=JSON.stringify(qs.docs.filter(d=>d.id!=='news').map(d=>[d.id,d.data()]));
+      if(altro===newsAltro)return; // sono cambiate solo le news
+      newsAltro=altro;
       const notte=[];let mosse=null,pen=null;
       qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data();else if(d.id==='penalita')pen=d.data()});
       if(JSON.stringify(pen)!==JSON.stringify(PEN)){PEN=pen;render()}
