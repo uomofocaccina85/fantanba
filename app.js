@@ -88,7 +88,16 @@ function activeLockTurno(){ // il turno (se c'è) che blocca ADESSO le formazion
 // Dopo «Chiudi giornata» le formazioni sono vuote; gli utenti le reinseriscono solo quando c'è la foto del calendario della nuova giornata
 function attesaCalendario(){const c=S.calendar&&S.calendar[S.giornata];return !(c&&(c.photos||[]).length)}
 function lineupsLockedForUsers(){return attesaCalendario()||!!activeLockTurno()}
-function svuotaFormazioni(){S.teams.forEach(t=>{t.starters=t.starters.map(()=>'');t.bench=Array(Math.max(4,t.bench.length)).fill('');t.coach='';t.captain=0})}
+// Chi ha già giocato si misura sulla formazione com'era all'ultimo blocco automatico (inizio di un turno):
+// finché non ne scatta un altro si può spostare e riportare dov'era, anche passando dalla panchina.
+function ultimoBlocco(){const now=Date.now();return turniOf(S.giornata).reduce((a,x)=>now>=new Date(x.lockAt).getTime()?Math.max(a,x.n):a,0)}
+function riferimento(t){const b=ultimoBlocco(),r=t.rif;return b&&r&&r.g===S.giornata&&r.turno===b?r:t}
+function fissaRiferimento(t){ // da chiamare prima di ogni modifica
+  const b=ultimoBlocco();
+  if(b&&riferimento(t)===t)t.rif={g:S.giornata,turno:b,starters:t.starters.slice(),bench:t.bench.slice(),captain:t.captain??0};
+}
+function eraCapitano(t,nome){const r=riferimento(t);return norm(r.starters[r.captain??0]||'')===norm(nome)}
+function svuotaFormazioni(){S.teams.forEach(t=>{t.starters=t.starters.map(()=>'');t.bench=Array(Math.max(4,t.bench.length)).fill('');t.coach='';t.captain=0;t.rif=null})}
 // Partita "che conta" per una squadra NBA nella giornata corrente, letta dal calendario:
 // turno in cui gioca, se in casa o in trasferta, e contro chi. Una squadra può comparire più
 // volte nella foto del calendario (es. per via di partite ravvicinate), ma ne conta solo una
@@ -201,7 +210,8 @@ function migrateTeam(t){
 function lineupMove(t,campo,i,nome,membro){
   const uguale=(a,b)=>norm(a)===norm(b),ha=(l,n)=>l.some(x=>uguale(x,n));
   const ruolo=n=>n?roleOf(n,t.name):null;
-  if(campo==='starters'&&hasPlayed(nome)&&!ha(t.starters,nome))return null;
+  const base=riferimento(t);
+  if(campo==='starters'&&hasPlayed(nome)&&!ha(base.starters,nome)&&!ha(t.starters,nome))return null;
   const next={starters:t.starters.slice(),bench:t.bench.slice()},prima=next[campo][i];
   ['starters','bench'].forEach(k=>{const x=next[k].findIndex(n=>uguale(n,nome));if(x>=0)next[k][x]=prima});
   next[campo][i]=nome;
@@ -225,7 +235,7 @@ function lineupMove(t,campo,i,nome,membro){
     if(somma(b)>vuoti(next)&&(somma(a)<=vuoti(t)||b.some((v,x)=>v>a[x])))return null;
   }
   const livello=(l,c,n)=>{const s=l.starters.findIndex(x=>uguale(x,n));return s>=0?(s===c?2:1):ha(l.bench,n)?.5:0};
-  if(membro&&[...next.starters,...next.bench].some(n=>hasPlayed(n)&&livello(next,next.captain,n)>livello(t,capIdx,n)))return null;
+  if(membro&&[...next.starters,...next.bench].some(n=>hasPlayed(n)&&livello(next,next.captain,n)>Math.max(livello(t,capIdx,n),livello(base,base.captain??0,n))))return null;
   return next;
 }
 function lineupChanges(t,next){return next.starters.join('|')!==t.starters.join('|')||next.bench.join('|')!==t.bench.join('|')}
@@ -390,7 +400,7 @@ function applyLineups(text){
     const oldCaptainName=team.starters[team.captain??0];
     const newStarters=team.starters.slice();
     r.starters.forEach((n,i)=>{if(n)newStarters[i]=n;else issues.push(labels[i]+(newStarters[i]?' non riconosciuto, lasciato il precedente':' non riconosciuto, lasciato vuoto'))});
-    team.starters=newStarters;
+    team.starters=newStarters;team.rif=null; // la formazione incollata dal forum vale come nuova
     {
       const used=new Set(newStarters.map(n=>norm(n)));
       const nb=[];
@@ -1143,7 +1153,7 @@ function viewSquadre(){
   // indisponibile con un compagno di ruolo).
   const BENCH_ROLES=['CENTRI','ALI','GUARDIE'];
   // nelle tendine compaiono solo gli spostamenti ammessi (vedi lineupMove)
-  const ammesso=(campo,i)=>nome=>{const n=lineupMove(t,campo,i,nome,!AUTH.isOwner);return!!n&&lineupChanges(t,n)};
+  const ammesso=(campo,i)=>nome=>{const n=lineupMove(t,campo,i,nome,!AUTH.isOwner||ui.team===MY_TEAM);return!!n&&lineupChanges(t,n)};
   const starterRows=ct.rows.filter(r=>r.kind==='cap'||r.kind==='tit');
   // Quintetto in formato "campo": centro in alto, due ali e due guardie sotto — come nello
   // schema di riferimento — più il sesto uomo (libero) e la panchina mostrati come riquadri a parte.
@@ -1153,7 +1163,7 @@ function viewSquadre(){
     const played=hasPlayed(r.name);
     const isCap=(t.captain??0)===i;
     const canCaptain=i<5; // il sesto uomo non può essere capitano
-    const capDisabled=played&&!isCap;
+    const capDisabled=played&&!isCap&&!eraCapitano(t,r.name);
     const capTitle=capDisabled?' title="Ha già giocato: non può essere scelto come capitano adesso"':'';
     const capInput=(ui.edit&&canEdit&&canCaptain)?`<label class="caplabel"${capTitle}><input type="radio" name="captainSel" data-cap="${i}" ${isCap?'checked':''} ${capDisabled?'disabled':''}> Capitano${capDisabled?' (bloccato)':''}</label>`:'';
     const rp=rosterOf(r.name);
@@ -1220,7 +1230,7 @@ function viewSquadre(){
     ${lockBanner}
     ${frozenBanner}
     ${noMatchupHint}
-    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può sempre scendere in panchina o passare tra titolare e sesto uomo, ma non può salire dalla panchina al campo né diventare capitano a giochi fatti.</p>':''}
+    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
     ${body}
     <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
@@ -1872,7 +1882,7 @@ document.addEventListener('click',async e=>{
       const rec={n:nm,t:$('#rp-t').value.trim().toUpperCase(),r:SECS.find(s=>s[0]===$('#rp-s').value)[2],p:$('#rp-p').value===''?'':Number($('#rp-p').value),s:$('#rp-s').value};
       if(ui.editP==='new')arr.push(rec);
       else{const old=arr[ui.editP].n;arr[ui.editP]=rec;
-        if(norm(old)!==norm(nm)){const ren=n=>norm(n)===norm(old)?nm:n;team.starters=team.starters.map(ren);team.bench=team.bench.map(ren);if(norm(team.coach)===norm(old))team.coach=nm}}
+        if(norm(old)!==norm(nm)){const ren=n=>norm(n)===norm(old)?nm:n;team.starters=team.starters.map(ren);team.bench=team.bench.map(ren);if(team.rif){team.rif.starters=team.rif.starters.map(ren);team.rif.bench=team.rif.bench.map(ren)}if(norm(team.coach)===norm(old))team.coach=nm}}
       ui.editP=null;save();render();toast('Rosa aggiornata');return}
     case 'delP':{const team=S.teams[ui.teamR];S.rose[team.name].splice(ui.editP,1);ui.editP=null;save();render();toast('Giocatore eliminato');return}
     case 'addBox':{const ta=$('#paste');addFromText(ta.value);ui.paste='';render();return}
@@ -1882,7 +1892,7 @@ document.addEventListener('click',async e=>{
     case 'closeNo':ui.confirm=false;return render();
     case 'closeYes':{
       const res=dayResults().sort((a,b)=>b.total-a.total);
-      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0}))};
+      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0,rif:t.rif||null}))};
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
       S.giornata++;S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
@@ -2086,7 +2096,9 @@ document.addEventListener('change',e=>{
     const n=+t.dataset.turnoat,at=parseLocalInput(t.value),en=calEntry(S.giornata),turno=en.turni.find(x=>x.n===n);
     if(turno&&at){turno.lockAt=at.toISOString();save();render();toast(`Orario del turno ${n} aggiornato`)}
     return}
-  if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq).total;sq.captain=+t.dataset.cap;save();render();toastTotale(sq,prima);syncTeamFormation(ui.team);return}
+  if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq).total,nome=sq.starters[+t.dataset.cap];
+    if(hasPlayed(nome)&&+t.dataset.cap!==(sq.captain??0)&&!eraCapitano(sq,nome)){toast('Ha già giocato: non può diventare capitano');render();return}
+    fissaRiferimento(sq);sq.captain=+t.dataset.cap;save();render();toastTotale(sq,prima);syncTeamFormation(ui.team);return}
   if(t.dataset.cred!==undefined){S.credits[t.dataset.cred]=t.value===''?null:Number(t.value);save();render();return}
   if(t.id==='teamA'){ui.trade.teamA=+t.value;ui.trade.selA=new Set();if(ui.trade.teamA===ui.trade.teamB){ui.trade.teamB=(ui.trade.teamA+1)%S.teams.length;ui.trade.selB=new Set()}ui.trade.warn=[];return render()}
   if(t.id==='teamB'){ui.trade.teamB=+t.value;ui.trade.selB=new Set();if(ui.trade.teamB===ui.trade.teamA){ui.trade.teamA=(ui.trade.teamB+1)%S.teams.length;ui.trade.selA=new Set()}ui.trade.warn=[];return render()}
@@ -2108,7 +2120,8 @@ document.addEventListener('change',e=>{
       if(!AUTH.isOwner&&en.frozen&&en.frozen[ui.team]&&!en.frozen[ui.team].pool.some(n=>norm(n)===norm(v))){
         toast('Questo giocatore non faceva parte della rosa scelta prima del turno 1');return;
       }
-      const next=lineupMove(team,f,+i,v,!AUTH.isOwner);
+      fissaRiferimento(team);
+      const next=lineupMove(team,f,+i,v,!AUTH.isOwner||ui.team===MY_TEAM);
       if(!next){toast('Spostamento non ammesso');render();return}
       Object.assign(team,next);
     }
@@ -2210,10 +2223,11 @@ function applyFormDocsToS(){
     if(Array.isArray(d.bench))team.bench=d.bench.slice();
     if(typeof d.coach==='string')team.coach=d.coach;
     if(typeof d.captain==='number')team.captain=d.captain;
+    if('rif' in d)team.rif=d.rif;
   });
 }
 let formPushBusy={},formPushAgain={};
-function formDoc(i){const t=S.teams[i];return{teamIndex:i,starters:clone(t.starters),bench:clone(t.bench),coach:t.coach,captain:t.captain??0,updatedAt:new Date().toISOString()}}
+function formDoc(i){const t=S.teams[i];return{teamIndex:i,starters:clone(t.starters),bench:clone(t.bench),coach:t.coach,captain:t.captain??0,rif:t.rif||null,updatedAt:new Date().toISOString()}}
 // dopo un cambio dell'amministratore a tutte le squadre: aggiorna anche le formazioni di chi ha scelto la squadra
 function syncAllFormations(){
   if(!AUTH.isOwner||!(window.claude&&window.claude.use))return;
