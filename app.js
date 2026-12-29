@@ -85,7 +85,10 @@ function activeLockTurno(){ // il turno (se c'è) che blocca ADESSO le formazion
   for(const t of turniOf(S.giornata)){if(!t.published&&now>=new Date(t.lockAt).getTime())return t}
   return null;
 }
-function lineupsLockedForUsers(){return!!activeLockTurno()}
+// Dopo «Chiudi giornata» le formazioni sono vuote; gli utenti le reinseriscono solo quando c'è la foto del calendario della nuova giornata
+function attesaCalendario(){const c=S.calendar&&S.calendar[S.giornata];return !(c&&(c.photos||[]).length)}
+function lineupsLockedForUsers(){return attesaCalendario()||!!activeLockTurno()}
+function svuotaFormazioni(){S.teams.forEach(t=>{t.starters=t.starters.map(()=>'');t.bench=Array(Math.max(4,t.bench.length)).fill('');t.coach='';t.captain=0})}
 // Partita "che conta" per una squadra NBA nella giornata corrente, letta dal calendario:
 // turno in cui gioca, se in casa o in trasferta, e contro chi. Una squadra può comparire più
 // volte nella foto del calendario (es. per via di partite ravvicinate), ma ne conta solo una
@@ -173,6 +176,7 @@ function roleOf(name,teamName){
   return hit?hit.s:null;
 }
 function canonicalizeStarters(t){
+  if(t.starters.some(n=>!n))return t.starters.slice(); // formazione da completare: ognuno resta dove l'hai messo
   // Riordina il quintetto: centro, ala, ala, guardia, guardia; il sesto resta libero (sesto uomo).
   const buckets={CENTRI:[],ALI:[],GUARDIE:[]};
   const other=[];
@@ -184,9 +188,9 @@ function canonicalizeStarters(t){
   return res.slice(0,5).some(v=>v==null)?t.starters.slice():res;
 }
 function migrateTeam(t){
-  const oldCapName=t.starters[t.captain??0];
+  const cap=t.captain??0,oldCapName=t.starters[cap];
   const ns=canonicalizeStarters(t);
-  const idx=ns.findIndex(n=>norm(n)===norm(oldCapName));
+  const idx=oldCapName?ns.findIndex(n=>norm(n)===norm(oldCapName)):cap;
   t.starters=ns;
   t.captain=(idx>=0&&idx!==5)?idx:0; // il sesto uomo (indice 5) non può essere capitano
 }
@@ -202,10 +206,10 @@ function lineupMove(t,campo,i,nome,membro){
   ['starters','bench'].forEach(k=>{const x=next[k].findIndex(n=>uguale(n,nome));if(x>=0)next[k][x]=prima});
   next[campo][i]=nome;
   // capitano: resta lui se è ancora fra i cinque, altrimenti lo diventa chi ha preso il suo posto
-  const capIdx=t.captain??0,cap=t.starters[capIdx],dov=next.starters.findIndex(n=>uguale(n,cap));
+  const capIdx=t.captain??0,cap=t.starters[capIdx],dov=cap?next.starters.findIndex(n=>uguale(n,cap)):-1;
   const capNome=dov>=0&&dov<5?cap:next.starters[capIdx];
   next.starters=canonicalizeStarters({name:t.name,starters:next.starters});
-  let c=next.starters.findIndex(n=>uguale(n,capNome));
+  let c=capNome?next.starters.findIndex(n=>uguale(n,capNome)):capIdx;
   if(c===5){const j=next.starters.findIndex((n,x)=>x<5&&ruolo(n)===ruolo(capNome));if(j>=0){[next.starters[j],next.starters[5]]=[next.starters[5],next.starters[j]];c=j}}
   next.captain=c>=0&&c<5?c:0;
   // quintetto: almeno un centro, due ali e due guardie; riserve (sesto + panca): uno per ruolo.
@@ -213,7 +217,13 @@ function lineupMove(t,campo,i,nome,membro){
   const serve={CENTRI:1,ALI:2,GUARDIE:2};
   const buchi=l=>Object.keys(serve).map(r=>Math.max(0,serve[r]-l.starters.filter(n=>ruolo(n)===r).length));
   const scoperti=l=>Object.keys(serve).map(r=>[l.starters[5],...l.bench].some(n=>ruolo(n)===r)?0:1);
-  for(const f of [buchi,scoperti]){const a=f(t),b=f(next);if(b.some((v,x)=>v>a[x]))return null}
+  // in una formazione da completare i ruoli ancora mancanti non possono superare i posti liberi
+  const liberi=[l=>l.starters.filter(n=>!n).length,l=>[l.starters[5],...l.bench].filter(n=>!n).length];
+  const somma=v=>v.reduce((s,x)=>s+x,0);
+  for(const [f,vuoti] of [[buchi,liberi[0]],[scoperti,liberi[1]]]){
+    const a=f(t),b=f(next);
+    if(somma(b)>vuoti(next)&&(somma(a)<=vuoti(t)||b.some((v,x)=>v>a[x])))return null;
+  }
   const livello=(l,c,n)=>{const s=l.starters.findIndex(x=>uguale(x,n));return s>=0?(s===c?2:1):ha(l.bench,n)?.5:0};
   if(membro&&[...next.starters,...next.bench].some(n=>hasPlayed(n)&&livello(next,next.captain,n)>livello(t,capIdx,n)))return null;
   return next;
@@ -379,7 +389,7 @@ function applyLineups(text){
     const labels=['Centro','Ala','Ala','Guardia','Guardia','Sesto uomo'];
     const oldCaptainName=team.starters[team.captain??0];
     const newStarters=team.starters.slice();
-    r.starters.forEach((n,i)=>{if(n)newStarters[i]=n;else issues.push(labels[i]+' non riconosciuto, lasciato il precedente')});
+    r.starters.forEach((n,i)=>{if(n)newStarters[i]=n;else issues.push(labels[i]+(newStarters[i]?' non riconosciuto, lasciato il precedente':' non riconosciuto, lasciato vuoto'))});
     team.starters=newStarters;
     {
       const used=new Set(newStarters.map(n=>norm(n)));
@@ -394,9 +404,10 @@ function applyLineups(text){
       }
       if(nb.length<4)issues.push('panchina incompleta, alcuni slot non aggiornati');
       else if(!askedFull)issues.push('panchina incompleta, mantenuti alcuni nomi precedenti');
+      while(nb.length<4)nb.push('');
       team.bench=nb;
     }
-    if(r.coach)team.coach=r.coach;else issues.push('allenatore non riconosciuto, lasciato il precedente');
+    if(r.coach)team.coach=r.coach;else issues.push('allenatore non riconosciuto'+(team.coach?', lasciato il precedente':''));
     if(r.capIdx>=0){
       team.captain=r.capIdx;
     }else{
@@ -968,7 +979,7 @@ function viewGiornata(){
   const res=dayResults().sort((a,b)=>b.total-a.total);
   const n=nPlayers();
   const miss=[];
-  S.teams.forEach(t=>{[...t.starters,...t.bench].forEach(nm=>{if(calcPlayer(nm).status==='missing')miss.push(nm+' ('+t.name+')')})});
+  S.teams.forEach(t=>{[...t.starters,...t.bench].forEach(nm=>{if(nm&&calcPlayer(nm).status==='missing')miss.push(nm+' ('+t.name+')')})});
   const status=n.a?`${n.played} giocatori con minuti, ${n.d} non scesi in campo.`:'Nessun boxscore caricato.';
   return `
   <section class="card">
@@ -1003,7 +1014,7 @@ function viewGiornata(){
   </section>
   <section class="card">
     <h2>Chiudi giornata</h2>
-    <p class="sub">Aggiunge i punti classifica ai totali, passa alla giornata ${S.giornata+1} e svuota boxscore e punti allenatori. Si può annullare.</p>
+    <p class="sub">Aggiunge i punti classifica ai totali, passa alla giornata ${S.giornata+1} e svuota boxscore, punti allenatori e formazioni. Gli utenti inseriranno la nuova formazione quando carichi la foto del calendario: prima chiudi, poi carica la foto. Si può annullare.</p>
     ${ui.confirm?`<div class="row"><button class="primary grow" id="closeYes">Conferma chiusura giornata ${S.giornata}</button><button id="closeNo">Annulla</button></div>`
       :`<button class="primary" id="closeBtn" ${n.a?'':'disabled'}>Chiudi giornata ${S.giornata}</button>`}
     ${S.undo?`<div style="margin-top:10px"><button id="undoBtn" class="ghost">Annulla ultima chiusura (giornata ${S.undo.giornata})</button></div>`:''}
@@ -1053,7 +1064,7 @@ function viewCalendario(){
   return `
   <section class="card">
     <h2>Calendario · Giornata ${g}</h2>
-    <p class="sub">Carica una foto del calendario dei turni: leggo in automatico l'orario della prima partita di ogni turno (che diventa il momento in cui le formazioni si bloccano fino alla pubblicazione dei voti di quel turno) e contro chi gioca ogni squadra. Puoi sempre correggere gli orari a mano qui sotto.</p>
+    <p class="sub">Appena carichi la foto, gli utenti possono inserire la formazione. Poi scrivi qui sotto l'orario della prima partita di ogni turno: da quell'ora le formazioni si bloccano fino alla pubblicazione dei voti. Gli orari non vengono letti dalla foto; per avversari e casa o trasferta mandala anche in chat.</p>
     <div class="row" style="margin-top:8px"><label class="fbtn grow" for="calPhoto">${ui.calBusy?'Carico la foto…':'Carica foto del calendario'}</label><input id="calPhoto" type="file" accept="image/*" hidden ${ui.calBusy?'disabled':''}></div>
     ${ui.calMsg?`<div class="status">${esc(ui.calMsg)}</div>`:''}
     ${photoHtml}
@@ -1061,7 +1072,7 @@ function viewCalendario(){
   ${lockMsg}
   <section class="card">
     <h2>Turni della giornata ${g}</h2>
-    ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: carica una foto del calendario oppure aggiungine uno a mano qui sotto.</p>'}
+    ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: aggiungili qui sotto, altrimenti le formazioni non si bloccano.</p>'}
     <div class="row" style="margin-top:10px;align-items:center;gap:8px;flex-wrap:wrap">
       <input type="number" id="newTurnoN" value="${nextN}" min="1" style="width:76px" aria-label="Numero turno">
       <input type="datetime-local" id="newTurnoAt" style="min-width:168px" aria-label="Orario di blocco (ora italiana)">
@@ -1086,7 +1097,9 @@ const POS=[
   {role:['CENTRI','ALI','GUARDIE'],label:'Sesto uomo'}
 ];
 function slotLabel(r){return r.kind==='cap'?'<span class="badge c">C ×2</span>':r.kind==='tit'?'<span class="badge">T</span>':r.kind==='coach'?'<span class="badge b">ALL</span>':'<span class="badge b">R ×½</span>'}
+const nomeSlot=n=>n?esc(n):'<span class="det">Da scegliere</span>';
 function detailLine(r){
+  if(!r.name)return '';
   const c=r.c;
   if(r.kind==='coach')return 'Punti inseriti a mano';
   if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
@@ -1102,7 +1115,8 @@ function viewSquadre(){
   const roster=(S.rose[t.name]||[]);
   const mine=canEditTeam(ui.team);
   const lockT=(!AUTH.isOwner)?activeLockTurno():null;
-  const canEdit=mine&&!lockT;
+  const attesa=!AUTH.isOwner&&attesaCalendario();
+  const canEdit=mine&&!lockT&&!attesa;
   const en=calEntry(S.giornata);
   // Dall'inizio del turno 1 della giornata la rosa schierabile (titolari+sesto+panchina) si
   // congela: per chi non è amministratore si può solo riordinare tra i giocatori già scelti,
@@ -1120,7 +1134,7 @@ function viewSquadre(){
     const names=list.map(x=>x.n);
     const has=names.some(n=>norm(n)===norm(cur));
     const curP=roster.find(x=>norm(x.n)===norm(cur));
-    return (has?'':`<option selected value="${esc(cur)}">${esc(cur)}${curP&&curP.t?' · '+esc(curP.t.trim())+esc(matchupText(curP.t)):''}</option>`)+list.map(x=>`<option value="${esc(x.n)}" ${norm(x.n)===norm(cur)?'selected':''}>${esc(x.n)}${x.t?' · '+esc(x.t.trim()):''}${esc(matchupText(x.t))}${hasPlayed(x.n)?' · ha già giocato':''}</option>`).join('');
+    return (has?'':`<option selected value="${esc(cur)}">${cur?esc(cur):'— scegli —'}${curP&&curP.t?' · '+esc(curP.t.trim())+esc(matchupText(curP.t)):''}</option>`)+list.map(x=>`<option value="${esc(x.n)}" ${norm(x.n)===norm(cur)?'selected':''}>${esc(x.n)}${x.t?' · '+esc(x.t.trim()):''}${esc(matchupText(x.t))}${hasPlayed(x.n)?' · ha già giocato':''}</option>`).join('');
   };
   const rosterOf=name=>roster.find(x=>norm(x.n)===norm(name));
   // Panchina: il sesto uomo è a tutti gli effetti una riserva (non può fare il capitano, ma
@@ -1144,8 +1158,8 @@ function viewSquadre(){
     const capInput=(ui.edit&&canEdit&&canCaptain)?`<label class="caplabel"${capTitle}><input type="radio" name="captainSel" data-cap="${i}" ${isCap?'checked':''} ${capDisabled?'disabled':''}> Capitano${capDisabled?' (bloccato)':''}</label>`:'';
     const rp=rosterOf(r.name);
     return `<div class="pcard ${extraCls||''}">
-      <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num">${fmt(r.val)}</span></div>
-      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${esc(r.name)}${played?' <span class="tag-bad">già giocato</span>':''}</div></div>
+      <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num">${r.name?fmt(r.val):'—'}</span></div>
+      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}${played?' <span class="tag-bad">già giocato</span>':''}</div></div>
       ${matchupHtml(rp&&rp.t)}
       <div class="pc-det">${detailLine(r)}</div>
       ${sel}${capInput}
@@ -1164,8 +1178,8 @@ function viewSquadre(){
   const coachHtml=ct.rows.filter(r=>r.kind==='coach').map((r,i)=>{
     const sel=(ui.edit&&canEdit&&!coachLocked)?`<select data-slot="coach:${i}" aria-label="Allenatore">${opts(r.name,['COACH'],false)}</select>`:'';
     const rp=rosterOf(r.name);
-    return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${esc(r.name)}</div>${matchupHtml(rp&&rp.t)}<div class="det">${detailLine(r)}</div>${sel}</div>
-      <div class="pts num">${fmt(r.val)}</div></div>`;
+    return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${nomeSlot(r.name)}</div>${matchupHtml(rp&&rp.t)}<div class="det">${detailLine(r)}</div>${sel}</div>
+      <div class="pts num">${r.name?fmt(r.val):'—'}</div></div>`;
   }).join('');
   const benchCardsHtml=ct.rows.filter(r=>r.kind==='ris').map((r,i)=>{
     const sel=(ui.edit&&canEdit)?`<select data-slot="bench:${i}" aria-label="Panchina ${i+1}">${opts(r.name,BENCH_ROLES,false,ammesso('bench',i))}</select>`:'';
@@ -1173,8 +1187,8 @@ function viewSquadre(){
     const role=roleOf(r.name,t.name);
     const roleLabel=role==='CENTRI'?'Centro':role==='ALI'?'Ala':role==='GUARDIE'?'Guardia':'';
     return `<div class="pcard bench-card">
-      <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num">${fmt(r.val)}</span></div>
-      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${esc(r.name)}</div></div>
+      <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num">${r.name?fmt(r.val):'—'}</span></div>
+      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
       ${sel}
     </div>`;
@@ -1196,11 +1210,13 @@ function viewSquadre(){
   const editBtnHtml=canEdit?`<button id="editBtn" class="${ui.edit?'primary':''}">${ui.edit?'Fatto':'Modifica formazione'}</button>`:'';
   const lockBanner=(mine&&lockT)?`<div class="warnbox">Formazione bloccata: il turno ${lockT.n} è iniziato. Si sblocca quando l'amministratore pubblica i voti di quel turno (sezione Calendario).</div>`:'';
   const frozenBanner=frozen?`<div class="warnbox">La rosa di questa giornata è congelata dall'inizio del turno 1: puoi solo spostare tra i giocatori già scelti allora (titolari, sesto uomo e panchina), e l'allenatore non può più cambiare per il resto della giornata.</div>`:'';
-  const noMatchupHint=(!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">Nessuna informazione su turni/avversari per questa giornata: ${AUTH.isOwner?'caricala nella scheda Calendario.':"l'amministratore non l'ha ancora caricata nella scheda Calendario."}</p>`:'';
+  const attesaBanner=attesa?`<div class="warnbox">Le formazioni della giornata ${S.giornata} si aprono quando l'amministratore carica il calendario.</div>`:'';
+  const noMatchupHint=(!attesa&&!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">${!AUTH.isOwner?'Turni e avversari non ancora inseriti: la foto è in Calendario.':attesaCalendario()?'Carica il calendario di questa giornata nella scheda Calendario.':'Avversari non ancora inseriti: manda la foto del calendario in chat.'}</p>`:'';
   return `${quickHtml}${chips}<section class="card">
     <div class="row"><h2 class="grow" style="font-size:18px">${esc(t.name)}</h2>
     <button id="exTeam" aria-label="Esporta immagine">Immagine</button>${editBtnHtml}</div>
     <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
+    ${attesaBanner}
     ${lockBanner}
     ${frozenBanner}
     ${noMatchupHint}
@@ -1462,11 +1478,13 @@ function mk(w,h){const c=document.createElement('canvas');c.width=w*2;c.height=h
 function txt(x,s,px,py,font,color,align){x.font=font;x.fillStyle=color;x.textAlign=align||'left';x.fillText(s,px,py)}
 function fit(x,s,maxW,font){x.font=font;while(s.length>3&&x.measureText(s).width>maxW)s=s.slice(0,-2);return s}
 function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
-  const rh=28,hh=44,n=ct.rows.length,H=hh+n*rh+10;
+  const vuota=ct.rows.every(r=>!r.name);
+  const rh=28,hh=44,n=vuota?1:ct.rows.length,H=hh+n*rh+10;
   x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(X,Y,W,H,12);x.fill();x.stroke();
   txt(x,t.name,X+16,Y+hh/2,'700 20px '+FD,CV.ink);
   txt(x,fmt(ct.total),X+W-16,Y+hh/2,'700 22px '+FD,CV.acc,'right');
   x.strokeStyle=CV.ink;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
+  if(vuota){txt(x,'Formazione da inserire',X+16,Y+hh+8+rh/2,'500 15px '+FB,CV.mut);return H}
   ct.rows.forEach((r,i)=>{
     const y=Y+hh+8+i*rh+rh/2;
     const tag=r.kind==='cap'?'C':r.kind==='coach'?'ALL':r.kind==='ris'?'R':'';
@@ -1474,12 +1492,12 @@ function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
     let nameX=X+46;
     if(jerseyImgs){
       const img=jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
-      if(img)x.drawImage(img,X+40,y-11,22,22);
+      if(img&&r.name)x.drawImage(img,X+40,y-11,22,22);
       nameX=X+68;
     }
-    const dim=r.c.status==='dnp'||r.c.status==='missing';
-    txt(x,fit(x,r.name,W-120-(nameX-(X+46)),'500 15px '+FB),nameX,y,'500 15px '+FB,dim?CV.mut:CV.ink);
-    const v=r.c.status==='dnp'?'n.e.':r.c.status==='missing'?'—':fmt(r.val);
+    const dim=!r.name||r.c.status==='dnp'||r.c.status==='missing';
+    txt(x,fit(x,r.name||'da scegliere',W-120-(nameX-(X+46)),'500 15px '+FB),nameX,y,'500 15px '+FB,dim?CV.mut:CV.ink);
+    const v=!r.name?'—':r.c.status==='dnp'?'n.e.':r.c.status==='missing'?'—':fmt(r.val);
     txt(x,v,X+W-16,y,'600 15px '+FD,dim?CV.mut:r.val<0?CV.bad:CV.ink,'right');
     if(r.c.bonus)txt(x,'+'+r.c.bonus,X+W-70,y,'600 11px '+FB,CV.good,'right');
   });
@@ -1495,7 +1513,7 @@ async function imgVoti(only,stretta){
   await Promise.all(teams.map(async(ti,k)=>{
     Object.assign(jerseyImgs,await jerseysFor(cts[k].rows,S.rose[S.teams[ti].name]||[]));
   }));
-  const bh=cts.map(c=>44+c.rows.length*28+10);
+  const bh=cts.map(c=>44+(c.rows.every(r=>!r.name)?1:c.rows.length)*28+10);
   const rowsN=Math.ceil(teams.length/cols);
   let H=pad+70;const ys=[];for(let r=0;r<rowsN;r++){let m=0;for(let c=0;c<cols;c++){const k=r*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
   H+=pad-gap+10;
@@ -1639,7 +1657,7 @@ async function imgFormazione(ti){
   const iconFor=r=>jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
   const roleOf=name=>{const rp=roster.find(x=>norm(x.n)===norm(name));return rp?({CENTRI:'C',ALI:'A',GUARDIE:'G'}[rp.s]||''):''};
   const statOf=r=>r.c.status==='dnp'?{label:'N.E.',color:CV.mut}:r.c.status==='missing'?{label:'—',color:CV.mut}:{label:fmt(r.val)+' FPT',color:r.val<0?CV.bad:CV.ink};
-  const lbl=(pre,name)=>(pre?pre+' ':'')+displaySurname(name);
+  const lbl=(pre,name)=>(pre?pre+' ':'')+(name?displaySurname(name):'—');
   const starters=ct.rows.slice(0,6);
   const coachRow=ct.rows.find(r=>r.kind==='coach');
   const bench=ct.rows.filter(r=>r.kind==='ris');
@@ -1864,15 +1882,15 @@ document.addEventListener('click',async e=>{
     case 'closeNo':ui.confirm=false;return render();
     case 'closeYes':{
       const res=dayResults().sort((a,b)=>b.total-a.total);
-      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length};
+      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0}))};
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
-      S.giornata++;S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');
-      ui.confirm=false;ui.msg='';save();render();toast('Giornata chiusa. Classifica aggiornata.');return}
+      S.giornata++;S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
+      ui.edit=false;ui.confirm=false;ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
     case 'undoBtn':{
       const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
-      S.teams.forEach((t,i)=>t.coachPts=u.coach[i]);S.history=(S.history||[]).slice(0,u.histLen);S.undo=null;faReopen();
-      save();render();toast('Chiusura annullata.');return}
+      S.teams.forEach((t,i)=>t.coachPts=u.coach[i]);if(u.formazioni)S.teams.forEach((t,i)=>Object.assign(t,clone(u.formazioni[i])));S.history=(S.history||[]).slice(0,u.histLen);S.undo=null;faReopen();
+      save();syncAllFormations();render();toast('Chiusura annullata.');return}
     case 'editBtn':ui.edit=!ui.edit;return render();
     case 'editTot':ui.editTot=!ui.editTot;return render();
     case 'mkBackup':ui.backup=JSON.stringify(S);return render();
