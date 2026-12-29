@@ -55,7 +55,7 @@ let FA_REMOTE=null;
 let MY_ID=null,MY_TEAM=null,FORM_DOCS={},FORM_READY=false,myTeamJumped=false;
 if(window.FANTA.team!=null)ui.team=window.FANTA.team;
 const MUT_IDS=new Set(['saveP','delP','addBox','clearBox','undoBox','closeYes','undoBtn','doImport','resetYes','doTrade','undoTrade','applyLineups','applyInjuries','clearInjuries','applyNumbers','addTurno','addUtente']);
-const MUT_SEL='#saveP,#delP,#addBox,#clearBox,#undoBox,#closeYes,#undoBtn,#doImport,#resetYes,#doTrade,#undoTrade,#applyLineups,#applyInjuries,#clearInjuries,#applyNumbers,#csvFile,#addTurno,#calPhoto,#newTurnoN,#newTurnoAt,[data-cred],[data-coach],[data-tot],[data-pubturno],[data-delturno],[data-turnoat],[data-fapos],#addUtente,[data-udel],[data-uteam]';
+const MUT_SEL='#saveP,#delP,#addBox,#clearBox,#undoBox,#closeYes,#undoBtn,#doImport,#resetYes,#doTrade,#undoTrade,#applyLineups,#applyInjuries,#clearInjuries,#applyNumbers,#csvFile,#addTurno,#calPhoto,#newTurnoN,#newTurnoAt,[data-cred],[data-coach],[data-tot],[data-pubturno],[data-delturno],[data-turnoat],[data-fapos],#addUtente,[data-udel],[data-uteam],[data-ucod],[data-uinvia]';
 function canEditTeam(i){return AUTH.isOwner||(MY_TEAM!=null&&MY_TEAM===i)}
 /* ---------- turni: blocco orario delle formazioni dentro la giornata ---------- */
 // Roma è sempre CET (+1) o CEST (+2): per salvare/leggere un orario "all'italiana" in modo
@@ -1796,6 +1796,8 @@ document.addEventListener('click',async e=>{
   if(b.dataset.teamr!==undefined){ui.teamR=+b.dataset.teamr;return render()}
   if(b.dataset.editp!==undefined){ui.editP=+b.dataset.editp;return render()}
   if(b.dataset.udel!==undefined){if(AUTH.isOwner)rimuoviUtente(b.dataset.udel);return}
+  if(b.dataset.ucod!==undefined){if(AUTH.isOwner)creaCodice(b.dataset.ucod);return}
+  if(b.dataset.uinvia!==undefined){if(AUTH.isOwner)inviaCodice(b.dataset.uinvia);return}
   if(AUTH.ready&&!AUTH.isOwner&&(b.dataset.pubturno!==undefined||b.dataset.delturno!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
   if(b.dataset.pubturno!==undefined){
     const n=+b.dataset.pubturno,en=calEntry(S.giornata),t=en.turni.find(x=>x.n===n);
@@ -2206,39 +2208,54 @@ async function syncTeamFormation(teamIndex){
 async function caricaUtenti(){
   if(ui.utentiBusy)return;ui.utentiBusy=true;
   try{ui.utenti=await window.FANTA.utenti.elenco();ui.utentiErr=''}catch(e){ui.utentiErr='Elenco non disponibile.'}
-  ui.utentiBusy=false;render();
+  ui.utentiBusy=false;ui.utentiAt=Date.now();render();
 }
+function codiceLeggibile(c){return c.slice(0,4)+'-'+c.slice(4)}
 function cardUtenti(){
   if(!AUTH.isOwner)return '';
-  if(!ui.utenti&&!ui.utentiBusy&&!ui.utentiErr)setTimeout(caricaUtenti,0);
+  if(!ui.utentiBusy&&(!ui.utentiAt||Date.now()-ui.utentiAt>20000))setTimeout(caricaUtenti,0);
   const opz=sel=>'<option value="">Nessuna squadra</option>'+S.teams.map((x,j)=>`<option value="${j}"${sel===j?' selected':''}>${esc(x.name)}</option>`).join('');
   const u=ui.utenti||[];
   const senza=S.teams.filter((x,i)=>!u.some(r=>r.team===i)).map(x=>esc(x.name));
-  const righe=u.map((r,i)=>`<div class="li"><div class="pos">${i+1}</div><div class="nm" style="min-width:0">${esc(r.email)}${r.is_admin?'<div class="det">amministratore</div>':''}
-    <div class="row" style="margin-top:6px"><select class="grow" data-uteam="${esc(r.email)}" aria-label="Squadra di ${esc(r.email)}">${opz(r.team)}</select>${r.email===window.FANTA.email?'':`<button class="danger" data-udel="${esc(r.email)}">${ui.udel===r.email?'Conferma':'Rimuovi'}</button>`}</div></div><div></div></div>`).join('');
-  return `<section class="card"><h2>Chi può entrare</h2>
-    <p class="sub">Solo questi indirizzi, entrando con Google, vedono la lega. Ognuno cambia solo la formazione della sua squadra; tu tutto.</p>
-    ${ui.utentiErr?`<p class="sub">${esc(ui.utentiErr)}</p>`:!ui.utenti?'<p class="sub">Carico l\'elenco…</p>':righe}
+  const righe=u.map((r,i)=>{
+    const stato=r.codice?'codice da usare: <b>'+esc(codiceLeggibile(r.codice))+'</b>':r.attivato?'password creata':'non ha ancora la password';
+    return `<div class="li"><div class="pos">${i+1}</div><div class="nm" style="min-width:0">${esc(r.email)}<div class="det">${r.is_admin?'amministratore · ':''}${stato}</div>
+    <div class="row" style="margin-top:6px"><select class="grow" data-uteam="${esc(r.email)}" aria-label="Squadra di ${esc(r.email)}">${opz(r.team)}</select></div>
+    <div class="row" style="margin-top:6px"><button data-ucod="${esc(r.email)}">${r.codice||r.attivato?'Nuovo codice':'Crea codice'}</button>${r.codice?`<button class="primary" data-uinvia="${esc(r.email)}">Invia</button>`:''}${r.email===window.FANTA.email?'':`<button class="danger" data-udel="${esc(r.email)}">${ui.udel===r.email?'Conferma':'Rimuovi'}</button>`}</div></div><div></div></div>`}).join('');
+  return `<section class="card utenti"><h2>Chi può entrare</h2>
+    <p class="sub">Solo questi indirizzi vedono la lega. Ognuno cambia solo la formazione della sua squadra; tu tutto. La prima volta, o se dimentica la password, serve un codice: premi «Crea codice» e poi «Invia».</p>
+    ${ui.utentiErr?`<p class="sub">${esc(ui.utentiErr)}</p>`:''}${!ui.utenti?(ui.utentiErr?'':'<p class="sub">Carico l\'elenco…</p>'):righe}
+    ${ui.messaggio?`<textarea readonly aria-label="Messaggio da inviare" style="margin-top:8px">${esc(ui.messaggio)}</textarea>`:''}
     ${ui.utenti&&senza.length?`<p class="sub" style="margin-top:8px">Squadre ancora senza e-mail: ${senza.join(', ')}.</p>`:''}
     <div class="row" style="margin-top:8px"><input id="nuovaEmail" class="grow" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="nuova e-mail" value="${esc(ui.nuovaEmail||'')}" aria-label="Nuova e-mail"></div>
     <div class="row" style="margin-top:8px"><select id="nuovaSquadra" class="grow" aria-label="Squadra della nuova e-mail">${opz(ui.nuovaSquadra??null)}</select><button id="addUtente" class="primary">Aggiungi</button></div>
   </section>`;
 }
+async function creaCodice(mail){
+  try{await window.FANTA.utenti.codice(mail);ui.messaggio='';toast('Codice creato: ora premi «Invia»')}catch(e){toast('Non riuscito, riprova')}
+  await caricaUtenti();
+}
+async function inviaCodice(mail){
+  const r=(ui.utenti||[]).find(x=>x.email===mail);if(!r||!r.codice)return;
+  const testo='FantaNBA: apri '+location.origin+location.pathname+'#codice='+r.codice+' , scrivi la tua e-mail ('+mail+') e scegli la password. Codice: '+codiceLeggibile(r.codice);
+  try{if(navigator.share){await navigator.share({text:testo});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(testo);toast('Messaggio copiato: incollalo su WhatsApp')}catch(e){ui.messaggio=testo;render()}
+}
 async function aggiungiUtente(){
   const mail=($('#nuovaEmail').value||'').trim().toLowerCase(),v=$('#nuovaSquadra').value;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){toast('Scrivi un indirizzo e-mail valido');return}
-  try{await window.FANTA.utenti.salva(mail,v===''?null:+v);ui.nuovaEmail='';ui.nuovaSquadra=null;toast('Aggiunto: '+mail);ui.utenti=null;caricaUtenti()}
+  try{await window.FANTA.utenti.salva(mail,v===''?null:+v);ui.nuovaEmail='';ui.nuovaSquadra=null;toast('Aggiunto: '+mail);await caricaUtenti()}
   catch(e){toast('Non salvato, riprova')}
 }
 async function cambiaSquadraUtente(mail,v){
   try{await window.FANTA.utenti.salva(mail,v===''?null:+v);toast('Squadra aggiornata')}catch(e){toast('Non salvato, riprova')}
-  ui.utenti=null;caricaUtenti();
+  await caricaUtenti();
 }
 async function rimuoviUtente(mail){
   if(ui.udel!==mail){ui.udel=mail;render();return}
   ui.udel=null;
   try{await window.FANTA.utenti.togli(mail);toast('Rimosso')}catch(e){toast('Non riuscito, riprova')}
-  ui.utenti=null;caricaUtenti();
+  await caricaUtenti();
 }
 document.addEventListener('input',e=>{if(e.target.id==='nuovaEmail')ui.nuovaEmail=e.target.value});
 document.addEventListener('change',e=>{

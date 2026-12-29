@@ -165,11 +165,16 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 .fa-val{text-align:right;line-height:1.15}
 .fa-val .num{font-size:21px}
 .fa-val .det{font-size:11px;margin:0}
-.gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);overflow:auto}
-.gate-box{max-width:340px;width:100%;text-align:center}
+.gate{position:fixed;inset:0;z-index:50;display:flex;padding:24px;background:var(--bg);overflow:auto}
+.gate-box{max-width:340px;width:100%;margin:auto;text-align:center}
 .gate-box h1{font-size:30px;margin-bottom:12px}
+.gate-box form input{margin-top:10px;font-size:16px}
 .gate-box button,.gate-box .fbtn{width:100%;margin-top:12px}
 .gate-box .sub{margin-top:14px}
+.gate-show{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:13px;color:var(--muted)}
+.gate-show input{width:auto}
+#gateMsg.err{color:var(--bad)}
+.utenti .row button{padding:8px 11px;font-size:14px}
 </style>
 </head>
 <body>
@@ -184,14 +189,29 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 <div class="gate" id="gate"><div class="gate-box">
   <h1>FantaNBA</h1>
   <p id="gateMsg">Caricamento…</p>
-  <button class="primary" id="gateGoogle" hidden>Entra con Google</button>
+  <form id="gateLogin" novalidate hidden>
+    <input id="lgEmail" name="email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="E-mail" aria-label="E-mail">
+    <input id="lgPass" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+    <button class="primary" type="submit">Entra</button>
+    <button class="ghost" type="button" id="toActivate">Prima volta o password dimenticata?</button>
+  </form>
+  <form id="gateActivate" novalidate hidden>
+    <input id="acEmail" name="email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="E-mail" aria-label="E-mail">
+    <input id="acCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Codice ricevuto" aria-label="Codice ricevuto">
+    <input id="acPass" name="new-password" type="password" autocomplete="new-password" placeholder="Nuova password (almeno 8 caratteri)" aria-label="Nuova password">
+    <input id="acPass2" type="password" autocomplete="new-password" placeholder="Ripeti la password" aria-label="Ripeti la password">
+    <button class="primary" type="submit">Crea password ed entra</button>
+    <button class="ghost" type="button" id="toLogin">Ho già la password</button>
+  </form>
+  <label class="gate-show" id="gateShowLbl" hidden><input type="checkbox" id="gateShow"> Mostra la password</label>
+  <button id="gateGoogle" hidden>Entra con Google</button>
   <label class="fbtn" for="gateFile" id="gateFileLbl" hidden>Carica il file di trasferimento</label><input type="file" id="gateFile" accept=".json,application/json" hidden>
   <button id="gateRetry" hidden>Riprova</button>
   <button class="ghost" id="gateOut" hidden>Esci</button>
-  <p class="sub" id="gateHint" hidden>Se l'accesso non si apre, usa Safari o Chrome e non il browser dentro un'altra app.</p>
+  <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=c8401998fb"></script>
-<script src="boot.js?v=c8401998fb"></script>
+<script src="config.js?v=95baf2f87b"></script>
+<script src="boot.js?v=95baf2f87b"></script>
 </body>
 </html>

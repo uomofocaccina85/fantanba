@@ -1,4 +1,4 @@
-/* FantaNBA sul sito della lega: accesso con Google e dati su Supabase.
+/* FantaNBA sul sito della lega: accesso con e-mail e password (o Google) e dati su Supabase.
    All'app offre la stessa interfaccia che aveva dentro Claude (window.claude.use). */
 (function(){
 'use strict';
@@ -135,27 +135,79 @@ async function caricaFoto(file){
   if(error)throw error;
   return{id:nome,url:sb.storage.from('calendario').getPublicUrl(nome).data.publicUrl};
 }
+const ALFABETO='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O e 1/I/L, che si confondono
+function codiceCasuale(){const r=new Uint32Array(8);crypto.getRandomValues(r);return Array.from(r,n=>ALFABETO[n%ALFABETO.length]).join('')}
 const utenti={
-  elenco:async()=>{const{data,error}=await sb.from('allowed_users').select('email,team,is_admin').order('team').order('email');if(error)throw error;return data},
+  elenco:async()=>{
+    const[a,c]=await Promise.all([
+      sb.from('allowed_users').select('email,team,is_admin,attivato').order('team').order('email'),
+      sb.from('codici').select('email,codice'),
+    ]);
+    if(a.error||c.error)throw a.error||c.error;
+    const codici={};c.data.forEach(r=>codici[r.email]=r.codice);
+    return a.data.map(r=>({...r,codice:codici[r.email]||''}));
+  },
   salva:async(mail,team)=>{
     const{data:gia,error:e1}=await sb.from('allowed_users').select('email').eq('email',mail).maybeSingle();if(e1)throw e1;
     const{error}=await(gia?sb.from('allowed_users').update({team}).eq('email',mail):sb.from('allowed_users').insert({email:mail,team}));
     if(error)throw error;
   },
   togli:async mail=>{const{error}=await sb.from('allowed_users').delete().eq('email',mail);if(error)throw error},
+  codice:async mail=>{
+    const{error}=await sb.from('codici').upsert({email:mail,codice:codiceCasuale(),tentativi:0,creato:new Date().toISOString()},{onConflict:'email'});
+    if(error)throw error;
+  },
 };
 window.claude={use:async nome=>({db:dbApi,user:userApi,downloads:{save:scarica},assets:{upload:caricaFoto}}[nome]||null)};
 
 /* ---------- schermata di accesso ---------- */
+function dici(msg,errore){const el=$g('#gateMsg');el.textContent=msg;el.className=errore?'err':''}
+let googleAttivo=null;
+function conGoogle(){ // il tasto Google compare solo se è stato attivato in Supabase
+  return googleAttivo||(googleAttivo=fetch(cfg.url+'/auth/v1/settings',{headers:{apikey:cfg.key}}).then(r=>r.json()).then(j=>!!(j.external&&j.external.google)).catch(()=>false));
+}
 function porta(msg,opz){
   opz=opz||{};
-  $g('#gate').hidden=false;$g('#gateMsg').textContent=msg;
-  $g('#gateGoogle').hidden=!opz.google;$g('#gateHint').hidden=!opz.google;
+  $g('#gate').hidden=false;dici(msg,opz.errore);
+  $g('#gateLogin').hidden=!opz.login;$g('#gateActivate').hidden=!opz.attiva;
+  $g('#gateShowLbl').hidden=$g('#gateHint').hidden=!(opz.login||opz.attiva);
   $g('#gateOut').hidden=!opz.esci;$g('#gateFileLbl').hidden=!opz.file;$g('#gateRetry').hidden=!opz.riprova;
+  $g('#gateGoogle').hidden=true;
+  if(opz.login)conGoogle().then(si=>{if(si&&!$g('#gateLogin').hidden)$g('#gateGoogle').hidden=false});
+}
+const occupato=si=>document.querySelectorAll('#gate form button[type=submit]').forEach(b=>b.disabled=si);
+async function entra(e){
+  e.preventDefault();
+  const mail=$g('#lgEmail').value.trim().toLowerCase(),pw=$g('#lgPass').value;
+  if(!mail||!pw){dici('Scrivi e-mail e password.',true);return}
+  occupato(true);dici('Entro…');
+  let error;
+  try{({error}=await sb.auth.signInWithPassword({email:mail,password:pw}))}catch(x){error=x}
+  if(!error){location.reload();return}
+  occupato(false);
+  dici(error.code==='invalid_credentials'||/invalid login/i.test(error.message)?'E-mail o password non corretti.':error.status===429?'Troppi tentativi, riprova tra qualche minuto.':'Accesso non riuscito: '+error.message,true);
+}
+const ESITI={errato:'E-mail o codice non corretti.',bloccato:"Troppi tentativi: chiedi un codice nuovo all'amministratore.",password:'La password deve avere tra 8 e 72 caratteri.',rete:'Connessione assente, riprova.'};
+async function attiva(e){
+  e.preventDefault();
+  const mail=$g('#acEmail').value.trim().toLowerCase(),codice=$g('#acCode').value.trim(),pw=$g('#acPass').value;
+  if(!mail||!codice){dici('Scrivi la tua e-mail e il codice.',true);return}
+  if(pw.length<8){dici(ESITI.password,true);return}
+  if(pw!==$g('#acPass2').value){dici('Le due password non coincidono.',true);return}
+  occupato(true);dici('Creo la password…');
+  let esito='rete';
+  try{
+    const r=await fetch(cfg.url+'/functions/v1/attiva',{method:'POST',headers:{'Content-Type':'application/json',apikey:cfg.key},body:JSON.stringify({email:mail,codice,password:pw})});
+    esito=(await r.json()).esito;
+  }catch(x){}
+  if(esito!=='ok'){occupato(false);dici(ESITI[esito]||'Qualcosa non ha funzionato, riprova.',true);return}
+  const{error}=await sb.auth.signInWithPassword({email:mail,password:pw});
+  if(!error){location.reload();return}
+  occupato(false);porta('Password creata: ora entra.',{login:true});$g('#lgEmail').value=mail;
 }
 async function accedi(){
   const{error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});
-  if(error)porta('Accesso non riuscito: '+error.message,{google:true});
+  if(error)porta('Accesso non riuscito: '+error.message,{login:true,errore:true});
 }
 async function esci(){
   try{await sb.auth.signOut({scope:'local'})}catch(e){}
@@ -198,14 +250,18 @@ async function avvia(){
   if(!window.supabase||!cfg){porta('Non riesco a caricare il sistema di accesso. Controlla la connessione.',{riprova:true});return}
   sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{flowType:'pkce'}});
   const qs=new URLSearchParams(location.search.slice(1)+'&'+location.hash.slice(1));
-  const errore=qs.get('error_description');
+  const errore=qs.get('error_description'),invito=qs.get('codice');
+  if(invito){ // link di invito ricevuto dall'amministratore
+    history.replaceState(null,'',location.pathname);$g('#acCode').value=invito;
+    porta('Scrivi la tua e-mail e scegli la password.',{attiva:true});return;
+  }
   const{data:{session}}=await sb.auth.getSession();
-  if(!session){porta(errore?'Accesso non riuscito: '+errore:'Entra per vedere la lega e gestire la tua squadra.',{google:true});return}
+  if(!session){porta(errore?'Accesso non riuscito: '+errore:'Entra per vedere la lega e gestire la tua squadra.',{login:true,errore:!!errore});return}
   if(location.search||location.hash)history.replaceState(null,'',location.pathname); // via i codici di accesso dall'indirizzo
   email=String(session.user.email||'').toLowerCase();
   const{data:riga,error}=await sb.from('allowed_users').select('email,team,is_admin').eq('email',email).maybeSingle();
   if(error){porta('Non riesco a leggere i dati: '+error.message,{riprova:true,esci:true});return}
-  if(!riga){porta("L'indirizzo "+email+" non è nell'elenco della lega. Chiedi all'amministratore di aggiungerlo, oppure entra con un altro account.",{google:true,esci:true});return}
+  if(!riga){porta("L'indirizzo "+email+" non è abilitato. Chiedi all'amministratore di aggiungerlo, oppure esci e usa un altro indirizzo.",{esci:true});return}
   me=riga;
   try{await sb.realtime.setAuth(session.access_token)}catch(e){}
   const{data:righe,error:e2}=await sb.from('docs').select('path,data,updated_at');
@@ -220,6 +276,11 @@ async function avvia(){
   sb.auth.onAuthStateChange(evento=>{if(evento==='SIGNED_OUT')location.reload()});
 }
 $g('#gateGoogle').addEventListener('click',accedi);
+$g('#gateLogin').addEventListener('submit',entra);
+$g('#gateActivate').addEventListener('submit',attiva);
+$g('#toActivate').addEventListener('click',()=>{porta('Scrivi la tua e-mail, il codice ricevuto e scegli la password.',{attiva:true});$g('#acEmail').value=$g('#lgEmail').value});
+$g('#toLogin').addEventListener('click',()=>{porta('Entra con e-mail e password.',{login:true});$g('#lgEmail').value=$g('#acEmail').value});
+$g('#gateShow').addEventListener('change',e=>['#lgPass','#acPass','#acPass2'].forEach(s=>$g(s).type=e.target.checked?'text':'password'));
 $g('#gateOut').addEventListener('click',esci);
 $g('#gateRetry').addEventListener('click',()=>location.reload());
 $g('#gateFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importa(f)});
