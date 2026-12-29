@@ -55,7 +55,7 @@ let FA_REMOTE=null;
 let MY_ID=null,MY_TEAM=null,FORM_DOCS={},FORM_READY=false,myTeamJumped=false;
 if(window.FANTA.team!=null)ui.team=window.FANTA.team;
 const MUT_IDS=new Set(['saveP','delP','addBox','clearBox','undoBox','closeYes','undoBtn','doImport','resetYes','doTrade','undoTrade','applyLineups','applyInjuries','clearInjuries','applyNumbers','addTurno','addUtente']);
-const MUT_SEL='#saveP,#delP,#addBox,#clearBox,#undoBox,#closeYes,#undoBtn,#doImport,#resetYes,#doTrade,#undoTrade,#applyLineups,#applyInjuries,#clearInjuries,#applyNumbers,#csvFile,#addTurno,#calPhoto,#newTurnoN,#newTurnoAt,[data-cred],[data-coach],[data-tot],[data-pubturno],[data-delturno],[data-turnoat],[data-fapos],#addUtente,[data-udel],[data-uteam],[data-ucod],[data-uinvia]';
+const MUT_SEL='#saveP,#delP,#addBox,#clearBox,#undoBox,#closeYes,#undoBtn,#doImport,#resetYes,#doTrade,#undoTrade,#applyLineups,#applyInjuries,#clearInjuries,#applyNumbers,#csvFile,#addTurno,#calPhoto,#newTurnoN,#newTurnoAt,[data-cred],[data-coach],[data-tot],[data-pubturno],[data-delturno],[data-turnoat],[data-fapos],[data-pen],#addUtente,[data-udel],[data-uteam],[data-ucod],[data-uinvia]';
 function canEditTeam(i){return AUTH.isOwner||(MY_TEAM!=null&&MY_TEAM===i)}
 /* ---------- turni: blocco orario delle formazioni dentro la giornata ---------- */
 // Roma è sempre CET (+1) o CEST (+2): per salvare/leggere un orario "all'italiana" in modo
@@ -966,7 +966,7 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
+const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['penalita','Penalità'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
@@ -1248,6 +1248,37 @@ function viewSquadre(){
     ${body}
     <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
+}
+
+/* ---------- penalità: il +1 lo aggiunge il database a chi non mette la formazione prima del turno 1 ---------- */
+let PEN=null,penCoda=Promise.resolve(); // {tot:{SQUADRA:n}, registro:[{g,squadra,recuperata,quando}]}
+function penalitaNuove(){ // le automatiche della giornata in corso che l'amministratore non ha ancora visto
+  if(!AUTH.isOwner)return[];
+  let viste='';try{viste=localStorage.getItem('fantanba-penalita-viste')||''}catch(e){}
+  return((PEN&&PEN.registro)||[]).filter(v=>v.g===S.giornata&&String(v.quando)>viste);
+}
+function avvisoPenalita(){
+  const nuove=penalitaNuove();if(!nuove.length)return'';
+  const senza=nuove.filter(v=>!v.recuperata).map(v=>v.squadra);
+  return `<div class="warnbox" style="margin:0 0 10px">Giornata ${S.giornata}: formazione non inserita in tempo da <b>${esc(nuove.map(v=>v.squadra).join(', '))}</b>. Recuperata quella precedente e aggiunta una penalità a testa${senza.length?` (nessuna formazione da recuperare per ${esc(senza.join(', '))})`:''}.<div class="row" style="margin-top:8px"><button id="penViste">Ho visto</button></div></div>`;
+}
+function cambiaPenalita(nome,d){
+  if(!AUTH.isOwner)return;
+  if(!PEN){toast('Penalità non ancora caricate, riprova tra un attimo');return}
+  const doc=clone(PEN);doc.tot=doc.tot||{};doc.registro=doc.registro||[];
+  doc.tot[nome]=Math.max(0,(Number(doc.tot[nome])||0)+d);
+  PEN=doc;render();
+  penCoda=penCoda.then(async()=>{const db=await claude.use('db');await db.doc('league/penalita').set(doc)}).catch(()=>toast('Penalità non salvata, riprova'));
+}
+function viewPenalita(){
+  const tot=(PEN&&PEN.tot)||{};
+  const L=S.teams.map(t=>({name:t.name,n:Number(tot[t.name])||0})).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name));
+  const reg=((PEN&&PEN.registro)||[]).slice().reverse();
+  const btn=(r,d)=>AUTH.isOwner?`<button data-pen="${esc(r.name)}" data-d="${d}" ${d<0&&!r.n?'disabled':''} aria-label="${d<0?'Togli':'Aggiungi'} una penalità a ${esc(r.name)}">${d<0?'−':'+'}</button>`:'';
+  return `<section class="card"><h2>Penalità</h2>
+    <p class="sub">+1 in automatico a chi non inserisce la formazione prima del turno 1.</p>
+    <div class="list">${L.map(r=>`<div class="li pen"><div class="nm">${esc(r.name)}</div><div class="pen-ctl">${btn(r,-1)}<span class="pts num">${PEN?r.n:'…'}</span>${btn(r,1)}</div></div>`).join('')}</div>
+  </section>${reg.length?`<section class="card"><h2>Assegnate in automatico</h2><div class="list">${reg.map(v=>`<div class="li pen"><div class="nm">${esc(v.squadra)}</div><div class="sub">Giornata ${Number(v.g)}</div></div>`).join('')}</div></section>`:''}`;
 }
 
 function viewClassifica(){
@@ -1831,12 +1862,12 @@ function render(){
   fixTeamCodes();
   ensureRosterFreeze();
   renderNav();
-  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
+  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
-  $('#view').innerHTML=v;
+  $('#view').innerHTML=avvisoPenalita()+v;
   applyReadOnlyUI();
   renderRole();
   window.scrollTo(0,y);
@@ -1869,6 +1900,8 @@ document.addEventListener('click',async e=>{
     return}
   if(b.dataset.delturno!==undefined){
     const n=+b.dataset.delturno,en=calEntry(S.giornata);en.turni=en.turni.filter(x=>x.n!==n);save();render();toast(`Turno ${n} eliminato`);return}
+  if(b.dataset.pen!==undefined){return cambiaPenalita(b.dataset.pen,+b.dataset.d)}
+  if(b.id==='penViste'){const q=penalitaNuove().map(v=>String(v.quando)).sort().pop();try{if(q)localStorage.setItem('fantanba-penalita-viste',q)}catch(e){}return render()}
   if(MUT_IDS.has(b.id)&&AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");return}
   switch(b.id){
     case 'esciBtn':return window.FANTA.signOut();
@@ -2209,8 +2242,9 @@ async function bootCloud(){
   }catch(e){}
   try{
     db.collection('league').onSnapshot(qs=>{
-      const notte=[];let mosse=null;
-      qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data()});
+      const notte=[];let mosse=null,pen=null;
+      qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data();else if(d.id==='penalita')pen=d.data()});
+      if(JSON.stringify(pen)!==JSON.stringify(PEN)){PEN=pen;render()}
       NBA_LIVE=nbaParse(notte.sort((a,b)=>a[0]-b[0]).map(x=>x[1]));NBA_MOVES=nbaParseMoves(mosse);
       nbaApply();
     },()=>{});
