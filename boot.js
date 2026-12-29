@@ -1,0 +1,230 @@
+/* FantaNBA sul sito della lega: accesso con Google e dati su Supabase.
+   All'app offre la stessa interfaccia che aveva dentro Claude (window.claude.use). */
+(function(){
+'use strict';
+const cfg=window.FANTA_CONFIG;
+const KEY='fantanba-v1';            // stessa chiave usata dall'app
+const DA_INVIARE='fantanba-da-inviare';
+const CLIENT=Math.random().toString(36).slice(2,10);
+let seq=0,sb=null,me=null,email='';
+const cache=new Map();              // path -> {data, at, mine, pending}
+const docSubs=[],colSubs=[];
+const clone=o=>o===undefined?undefined:JSON.parse(JSON.stringify(o));
+const colOf=p=>p.slice(0,p.indexOf('/'));
+const idOf=p=>p.slice(p.indexOf('/')+1);
+const safe=f=>{try{f()}catch(e){console.error(e)}};
+const $g=s=>document.querySelector(s);
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function uguali(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const k=Object.keys(a);
+  return k.length===Object.keys(b).length&&k.every(x=>Object.prototype.hasOwnProperty.call(b,x)&&uguali(a[x],b[x]));
+}
+
+/* ---------- documenti: copia locale, ascoltatori, scritture ---------- */
+function snap(path,external){
+  const e=cache.get(path);
+  return{id:idOf(path),exists:!!e,data:()=>e?clone(e.data):undefined,metadata:{fromCache:false,external:!!external}};
+}
+function colSnap(name,external){
+  const docs=[...cache.keys()].filter(p=>colOf(p)===name).sort().map(p=>snap(p,external));
+  return{docs,metadata:{fromCache:false,external:!!external}};
+}
+function notify(path,external){
+  docSubs.forEach(s=>{if(s.path===path)safe(()=>s.cb(snap(path,external)))});
+  const c=colOf(path);
+  colSubs.forEach(s=>{if(s.name===c)safe(()=>s.cb(colSnap(c,external)))});
+}
+// modifiche dell'amministratore non ancora arrivate al server (per non perderle se la rete cade)
+function pendenti(){try{return JSON.parse(lsGet(DA_INVIARE))||{}}catch(e){return{}}}
+function segna(path,at){
+  if(!me||!me.is_admin||colOf(path)!=='league')return;
+  const p=pendenti();
+  if(at===null)delete p[path];else if(p[path]===undefined)p[path]=at;
+  lsSet(DA_INVIARE,JSON.stringify(p));
+}
+async function setDoc(path,data){
+  const nuovo=clone(data),prima=cache.get(path);
+  if(prima&&!prima.pending&&uguali(prima.data,nuovo))return;
+  const mio={data:nuovo,at:prima?prima.at:'',mine:true,pending:true};
+  cache.set(path,mio);segna(path,mio.at);notify(path,false);
+  const{data:riga,error}=await sb.from('docs').upsert({path,data:nuovo,writer:CLIENT+':'+(++seq)},{onConflict:'path'}).select('updated_at').single();
+  if(error){
+    if(cache.get(path)===mio){prima?cache.set(path,prima):cache.delete(path);notify(path,false)}
+    if(error.code==='42501')segna(path,null); // rifiutato dalle regole: non va ritentato
+    throw error;
+  }
+  const ora=cache.get(path);
+  if(ora===mio){mio.at=riga.updated_at;mio.pending=false;segna(path,null)}
+  else if(ora&&!ora.mine&&ora.at<riga.updated_at){cache.set(path,{data:nuovo,at:riga.updated_at,mine:true});notify(path,true);segna(path,null)}
+}
+async function delDoc(path){
+  const{error}=await sb.from('docs').delete().eq('path',path);
+  if(error)throw error;
+  if(cache.delete(path))notify(path,false);
+}
+function applica(r){
+  const e=cache.get(r.path);
+  if(e&&e.at&&r.updated_at<=e.at)return;
+  const mia=String(r.writer||'').startsWith(CLIENT+':');
+  if(mia&&e&&e.pending)return;
+  if(e&&uguali(e.data,r.data)){e.at=r.updated_at;return}
+  cache.set(r.path,{data:r.data,at:r.updated_at,mine:mia});
+  notify(r.path,!mia);
+}
+let rileggendo=false;
+async function aggiorna(){ // scarica solo i documenti cambiati
+  if(rileggendo||!sb||!me)return;rileggendo=true;
+  try{
+    const{data,error}=await sb.from('docs').select('path,updated_at');
+    if(!error&&data){
+      const nuovi=data.filter(r=>{const e=cache.get(r.path);return!e||(e.at&&r.updated_at>e.at)}).map(r=>r.path);
+      if(nuovi.length){const{data:righe}=await sb.from('docs').select('path,data,writer,updated_at').in('path',nuovi);(righe||[]).forEach(applica)}
+    }
+  }catch(e){}
+  rileggendo=false;
+}
+function ascolta(){
+  sb.channel('documenti').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
+    if(p.eventType==='DELETE'){const path=p.old&&p.old.path;if(path&&cache.delete(path))notify(path,true);return}
+    const r=p.new;if(!r||!r.path)return;
+    if(String(r.writer||'').startsWith(CLIENT+':'))return; // eco delle mie scritture
+    if(r.data===undefined||(p.errors&&p.errors.length))aggiorna();else applica(r);
+  }).subscribe(stato=>{if(stato==='SUBSCRIBED')aggiorna()});
+}
+
+/* ---------- quello che l'app usava di Claude ---------- */
+const dbApi={
+  doc:path=>({
+    get:async()=>snap(path,false),
+    set:d=>setDoc(path,d),
+    delete:()=>delDoc(path),
+    onSnapshot:cb=>{const s={path,cb};docSubs.push(s);queueMicrotask(()=>safe(()=>cb(snap(path,false))));return()=>{const i=docSubs.indexOf(s);if(i>=0)docSubs.splice(i,1)}},
+  }),
+  collection:name=>({
+    onSnapshot:cb=>{const s={name,cb};colSubs.push(s);queueMicrotask(()=>safe(()=>cb(colSnap(name,false))));return()=>{const i=colSubs.indexOf(s);if(i>=0)colSubs.splice(i,1)}},
+  }),
+};
+const userApi={
+  isOwner:async()=>!!me.is_admin,
+  id:async()=>me.team!=null?'t'+me.team:'nessuna',
+  me:async()=>({id:email,name:''}),
+  profiles:async()=>({}),
+};
+async function scarica({filename,data}){
+  const blob=data instanceof Blob?data:new Blob([data],{type:/\.csv$/i.test(filename)?'text/csv;charset=utf-8':'application/octet-stream'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+async function rimpicciolisci(file){ // foto del telefono: al massimo 1800 px, così si carica in fretta
+  try{
+    const img=await createImageBitmap(file),k=Math.min(1,1800/Math.max(img.width,img.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    const out=await new Promise(r=>cv.toBlob(r,'image/jpeg',.86));
+    return out&&out.size<file.size?out:file;
+  }catch(e){return file}
+}
+async function caricaFoto(file){
+  const blob=await rimpicciolisci(file);
+  const ext=blob.type==='image/png'?'.png':'.jpg';
+  const nome=(window.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+CLIENT)+ext;
+  const{error}=await sb.storage.from('calendario').upload(nome,blob,{contentType:blob.type||'image/jpeg',cacheControl:'31536000'});
+  if(error)throw error;
+  return{id:nome,url:sb.storage.from('calendario').getPublicUrl(nome).data.publicUrl};
+}
+const utenti={
+  elenco:async()=>{const{data,error}=await sb.from('allowed_users').select('email,team,is_admin').order('team').order('email');if(error)throw error;return data},
+  salva:async(mail,team)=>{
+    const{data:gia,error:e1}=await sb.from('allowed_users').select('email').eq('email',mail).maybeSingle();if(e1)throw e1;
+    const{error}=await(gia?sb.from('allowed_users').update({team}).eq('email',mail):sb.from('allowed_users').insert({email:mail,team}));
+    if(error)throw error;
+  },
+  togli:async mail=>{const{error}=await sb.from('allowed_users').delete().eq('email',mail);if(error)throw error},
+};
+window.claude={use:async nome=>({db:dbApi,user:userApi,downloads:{save:scarica},assets:{upload:caricaFoto}}[nome]||null)};
+
+/* ---------- schermata di accesso ---------- */
+function porta(msg,opz){
+  opz=opz||{};
+  $g('#gate').hidden=false;$g('#gateMsg').textContent=msg;
+  $g('#gateGoogle').hidden=!opz.google;$g('#gateHint').hidden=!opz.google;
+  $g('#gateOut').hidden=!opz.esci;$g('#gateFileLbl').hidden=!opz.file;$g('#gateRetry').hidden=!opz.riprova;
+}
+async function accedi(){
+  const{error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});
+  if(error)porta('Accesso non riuscito: '+error.message,{google:true});
+}
+async function esci(){
+  try{await sb.auth.signOut({scope:'local'})}catch(e){}
+  location.replace(location.pathname);
+}
+async function apriApp(){
+  const stato=clone(cache.get('league/state').data);
+  const fa=clone((cache.get('league/fa')||{}).data||{});
+  const{rose,credits,...resto}=stato;
+  window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
+  window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti};
+  // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
+  let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
+  const p=pendenti();
+  const tieni=!!(me.is_admin&&locale&&locale.teams&&p['league/state']!==undefined&&p['league/state']===cache.get('league/state').at);
+  if(!tieni){lsSet(KEY,JSON.stringify({...stato,fa:{...((locale&&locale.fa)||{}),...fa}}));lsSet(DA_INVIARE,'{}')}
+  await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='app.js?v='+cfg.versione;s.onload=ok;s.onerror=()=>ko(new Error('app non caricata'));document.body.appendChild(s)});
+  $g('#gate').hidden=true;
+  ascolta();
+  if(tieni)setTimeout(()=>safe(()=>save()),800);
+}
+async function importa(file){
+  porta('Carico i dati…');
+  try{
+    const pacco=JSON.parse(await file.text());
+    if(!pacco||!pacco.docs||!pacco.docs['league/state'])throw new Error('file non riconosciuto');
+    const docs=pacco.docs,stato=docs['league/state'];
+    for(const foto of pacco.foto||[]){
+      const nuova=await caricaFoto(await(await fetch(foto.dati)).blob());
+      Object.values(stato.calendar||{}).forEach(c=>(c.photos||[]).forEach(p=>{if(p.id===foto.id){p.id=nuova.id;p.url=nuova.url}}));
+    }
+    const righe=Object.entries(docs).map(([path,data])=>({path,data,writer:CLIENT+':'+(++seq)}));
+    const{error}=await sb.from('docs').upsert(righe,{onConflict:'path'});
+    if(error)throw error;
+    location.reload();
+  }catch(e){porta('Trasferimento non riuscito: '+(e&&e.message||e),{file:true,esci:true})}
+}
+async function avvia(){
+  if(!window.supabase||!cfg){porta('Non riesco a caricare il sistema di accesso. Controlla la connessione.',{riprova:true});return}
+  sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{flowType:'pkce'}});
+  const qs=new URLSearchParams(location.search.slice(1)+'&'+location.hash.slice(1));
+  const errore=qs.get('error_description');
+  const{data:{session}}=await sb.auth.getSession();
+  if(!session){porta(errore?'Accesso non riuscito: '+errore:'Entra per vedere la lega e gestire la tua squadra.',{google:true});return}
+  if(location.search||location.hash)history.replaceState(null,'',location.pathname); // via i codici di accesso dall'indirizzo
+  email=String(session.user.email||'').toLowerCase();
+  const{data:riga,error}=await sb.from('allowed_users').select('email,team,is_admin').eq('email',email).maybeSingle();
+  if(error){porta('Non riesco a leggere i dati: '+error.message,{riprova:true,esci:true});return}
+  if(!riga){porta("L'indirizzo "+email+" non è nell'elenco della lega. Chiedi all'amministratore di aggiungerlo, oppure entra con un altro account.",{google:true,esci:true});return}
+  me=riga;
+  try{await sb.realtime.setAuth(session.access_token)}catch(e){}
+  const{data:righe,error:e2}=await sb.from('docs').select('path,data,updated_at');
+  if(e2){porta('Non riesco a leggere i dati: '+e2.message,{riprova:true,esci:true});return}
+  (righe||[]).forEach(r=>cache.set(r.path,{data:r.data,at:r.updated_at,mine:false}));
+  if(!cache.has('league/state')){
+    if(me.is_admin)porta('Il database è ancora vuoto. Carica il file di trasferimento che hai ricevuto.',{file:true,esci:true});
+    else porta('La lega non è ancora pronta. Riprova più tardi.',{riprova:true,esci:true});
+    return;
+  }
+  await apriApp();
+  sb.auth.onAuthStateChange(evento=>{if(evento==='SIGNED_OUT')location.reload()});
+}
+$g('#gateGoogle').addEventListener('click',accedi);
+$g('#gateOut').addEventListener('click',esci);
+$g('#gateRetry').addEventListener('click',()=>location.reload());
+$g('#gateFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importa(f)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.FANTA)aggiorna()});
+window.addEventListener('online',()=>{if(window.FANTA)aggiorna()});
+setInterval(()=>{if(document.visibilityState==='visible'&&window.FANTA)aggiorna()},45000); // riserva se il tempo reale si interrompe
+avvia().catch(e=>{console.error(e);porta('Qualcosa è andato storto: '+(e&&e.message||e),{riprova:true,esci:true})});
+})();

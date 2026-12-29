@@ -1,0 +1,2253 @@
+
+const DATA=window.FANTA_DATA;
+const LP=[25,18,14,11,8,5,3,1];
+const KEY='fantanba-v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>{const v=Math.round(n*100)/100;return (Object.is(v,-0)?0:v).toString().replace('.',',')};
+const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/đ/g,'d').replace(/ł/g,'l').replace(/ø/g,'o').replace(/[^a-z0-9]/g,'');
+function surnameKey(name){
+  const parts=String(name).trim().split(/\s+/);
+  if(parts.length>1&&/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length-1]))parts.pop();
+  const surname=parts.length>1?parts[parts.length-1]:parts[0];
+  return norm(surname)+'|'+norm(name);
+}
+const byName=(a,b)=>surnameKey(a.n||a).localeCompare(surnameKey(b.n||b));
+function displaySurname(name){
+  const parts=String(name).trim().split(/\s+/);
+  if(parts.length>1&&/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length-1]))parts.pop();
+  return parts.length>1?parts[parts.length-1]:parts[0];
+}
+
+/* ---------- infortuni: ultimo report scaricato automaticamente (aggiornato in background) ---------- */
+const INJ_LIVE=window.FANTA_INJ||null;
+
+/* ---------- svincolati: dati di partenza, stagione 2026/27 (partite fino al 27/12) ---------- */
+// [nome, squadra NBA, ruolo C/A/G (listone Dunkest), partite, media fantapunti con le nostre regole]
+// squadre al 28/12. '-' = oggi senza squadra NBA: NON compare negli svincolati finché non torna in un boxscore.
+// REGOLA LEGA (rose): chi viene tagliato resta assegnato all'ultima squadra finché non ne cambia una.
+const FA_BASE=[["Victor Wembanyama","SAS","C",30,62.19],["Luka Dončić","LAL","G",25,54.89],["Giannis Antetokounmpo","MIA","A",30,53.48],["Nikola Jokić","DEN","C",30,53.37],["Cooper Flagg","DAL","A",29,51.73],["Jayson Tatum","BOS","A",28,47.36],["Anthony Davis","WAS","A",27,47.23],["Alperen Şengün","HOU","C",28,46.77],["Scottie Barnes","TOR","A",20,46.69],["Karl-Anthony Towns","NYK","C",30,45.66],["Anthony Edwards","MIN","G",4,45.47],["Shai Gilgeous-Alexander","OKC","G",30,44.31],["Franz Wagner","ORL","A",23,44.23],["Cade Cunningham","DET","G",15,44.19],["Paolo Banchero","ORL","A",2,41.82],["Jamal Murray","DEN","G",29,41.32],["Deni Avdija","POR","A",30,40.74],["Jalen Johnson","ATL","A",21,40.0],["Stephen Curry","GSW","G",19,39.0],["Joel Embiid","PHI","C",22,38.96],["Bam Adebayo","MIA","C",32,38.62],["Darius Acuff Jr.","SAC","G",30,38.42],["Tyrese Haliburton","IND","G",8,38.09],["Donovan Mitchell","CLE","G",31,38.05],["Jalen Brunson","NYK","G",31,37.66],["Tyrese Maxey","PHI","G",31,37.2],["LeBron James","PHI","A",24,36.67],["Austin Reaves","LAL","G",26,36.61],["Domantas Sabonis","SAC","C",29,36.3],["Devin Booker","PHX","G",31,36.17],["Trae Young","WAS","G",33,35.41],["Kawhi Leonard","TOR","A",2,34.92],["Zion Williamson","NOP","A",29,34.85],["James Harden","CLE","G",30,34.45],["Walker Kessler","LAL","C",31,34.37],["Julius Randle","BRK","A",32,34.28],["Stephon Castle","SAS","G",33,34.01],["Keyonte George","UTA","G",32,33.94],["Yaxel Lendeborg","GSW","A",32,33.82],["Pascal Siakam","IND","A",30,33.41],["Cameron Boozer","MEM","A",20,33.08],["Ausar Thompson","DET","A",31,32.96],["Dyson Daniels","ATL","G",31,32.9],["Immanuel Quickley","TOR","G",28,32.7],["Cedric Coward","MEM","G",33,32.61],["Ty Jerome","MEM","G",19,32.59],["Evan Mobley","CLE","A",21,32.48],["Kevin Durant","HOU","A",31,32.32],["Naz Reid","CHA","A",30,32.25],["Kyrie Irving","DAL","G",20,32.04],["LaMelo Ball","MIN","G",26,31.86],["Chet Holmgren","OKC","A",3,31.68],["Josh Giddey","CHI","G",29,31.63],["Jaylen Brown","PHI","A",21,31.6],["Dylan Harper","SAS","G",27,31.46],["Donovan Clingan","POR","C",32,31.44],["Davion Mitchell","MIA","G",31,31.42],["RJ Barrett","TOR","A",22,31.18],["Tyler Herro","MIL","G",27,31.1],["Michael Porter Jr.","NOP","A",30,30.96],["Jaden McDaniels","MIN","A",32,30.59],["AJ Dybantsa","WAS","A",29,30.51],["Onyeka Okongwu","ATL","C",31,30.47],["Amen Thompson","HOU","G",30,30.2],["Damian Lillard","POR","G",18,30.2],["Ja Morant","POR","G",16,30.03],["Caleb Wilson","CHI","A",11,29.69],["Paul George","BOS","A",25,29.68],["Darius Garland","LAC","G",28,29.65],["Brandon Miller","CHA","A",29,29.44],["Lauri Markkanen","UTA","A",17,29.05],["Kyshawn George","WAS","A",31,29.0],["Brandin Podziemski","GSW","G",30,28.97],["Jarrett Allen","CLE","C",29,28.97],["Nickeil Alexander-Walker","ATL","G",31,28.64],["Anthony Black","ORL","G",27,28.28],["VJ Edgecombe","PHI","G",31,28.28],["Miles Bridges","PHX","A",31,28.2],["Isaiah Hartenstein","OKC","C",29,28.01],["Rudy Gobert","MIN","C",31,27.87],["Zach LaVine","SAC","G",23,27.87],["Ayo Dosunmu","MIN","G",33,27.75],["Ivica Zubac","IND","C",27,27.75],["Cam Spencer","MEM","G",34,27.68],["Desmond Bane","ORL","G",30,27.68],["Moussa Diabaté","CHA","C",25,27.63],["Derrick White","BOS","G",29,27.46],["Jeremiah Fears","NOP","G",33,27.44],["Trey Murphy III","BRK","A",23,26.94],["Ajay Mitchell","OKC","G",25,26.9],["Aday Mara","OKC","C",27,26.8],["Darryn Peterson","UTA","G",27,26.8],["Jalen Duren","DET","C",3,26.56],["Norman Powell","CHI","G",21,26.53],["Jabari Smith Jr.","HOU","A",30,26.5],["Jalen Smith","CHI","C",24,26.3],["OG Anunoby","NYK","A",26,26.29],["Kel'el Ware","MIL","C",33,26.28],["Andrew Nembhard","IND","G",28,26.23],["Brandon Ingram","LAC","A",14,25.94],["Jalen Suggs","ORL","G",23,25.94],["Jrue Holiday","POR","G",27,25.87],["Coby White","CHA","G",21,25.83],["Day'Ron Sharpe","BRK","C",31,25.83],["Wendell Carter Jr.","ORL","C",30,25.67],["De'Aaron Fox","SAS","G",22,25.47],["Jusuf Nurkić","UTA","C",12,25.34],["Fred VanVleet","HOU","G",26,25.19],["P.J. Washington","DAL","A",22,24.91],["Jalen Williams","OKC","A",3,24.86],["Ace Bailey","UTA","A",33,24.77],["Daniss Jenkins","DET","G",32,24.66],["Jonathan Kuminga","MIN","A",31,24.52],["Saddiq Bey","NOP","A",33,24.27],["CJ McCollum","ATL","G",14,24.26],["Collin Murray-Boyles","TOR","A",25,24.2],["Matas Buzelis","CHI","A",31,24.0],["Paul Reed","DET","A",26,23.99],["Jaime Jaquez Jr.","MIL","A",24,23.97],["Devin Vassell","SAS","G",31,23.94],["Rui Hachimura","DEN","A",25,23.93],["Ryan Rollins","MIL","G",31,23.8],["Derik Queen","NOP","C",33,23.78],["Neemias Queta","BOS","C",28,23.65],["Josh Hart","NYK","A",27,23.53],["Daniel Gafford","DAL","C",30,23.51],["Brayden Burries","MIL","G",33,23.44],["Alex Sarr","WAS","C",32,23.05],["Tre Jones","CHI","G",31,22.93],["Payton Pritchard","BOS","G",28,22.88],["Isaiah Joe","DET","G",21,22.77],["Jalen Green","NOP","G",30,22.7],["Tobias Harris","SAS","A",7,22.59],["Kyle Kuzma","MIL","A",26,22.57],["Brook Lopez","LAC","C",31,22.56],["Dillon Brooks","PHX","A",27,22.52],["Grayson Allen","CHA","G",26,22.42],["Jared McCain","OKC","G",32,22.37],["Jakob Poeltl","TOR","C",26,22.13],["Toumani Camara","POR","A",32,22.02],["Mikel Brown Jr.","BRK","G",27,22.01],["Christian Braun","DEN","G",29,21.97],["Mikal Bridges","NYK","A",32,21.95],["Tari Eason","HOU","A",31,21.93],["De'Andre Hunter","SAC","A",28,21.67],["Dejounte Murray","PHX","G",18,21.21],["Duncan Robinson","DET","A",25,21.16],["Collin Gillespie","PHX","G",26,21.0],["Bones Hyland","MIN","G",29,20.99],["Aaron Wiggins","ATL","G",26,20.94],["Jaxson Hayes","UTA","C",29,20.82],["Peyton Watson","CLE","G",27,20.8],["Kelly Oubre Jr.","IND","A",30,20.65],["Cameron Johnson","DEN","A",27,20.57],["Aaron Gordon","LAC","A",27,20.45],["Jaren Jackson Jr.","UTA","A",11,20.41],["Myles Turner","MIL","C",19,20.41],["Tristan Da Silva","ORL","A",29,20.41],["De'Anthony Melton","GSW","G",24,20.38],["Derrick Jones Jr.","DEN","A",29,20.34],["Aaron Nesmith","IND","A",28,20.27],["Klay Thompson","MIA","G",31,20.22],["Quentin Grimes","LAL","G",30,20.21],["Precious Achiuwa","SAC","A",27,20.17],["Terrence Shannon Jr.","MIN","G",23,20.09],["John Collins","DET","A",31,20.01],["Julian Champagnie","SAS","A",34,19.97],["Justin Champagnie","WAS","G",4,19.7],["Kevin Huerter","DET","G",31,19.59],["Keegan Murray","SAC","A",17,19.48],["Nolan Traoré","BRK","G",14,19.32],["Charles Bassey","GSW","C",30,18.88],["Kingston Flemings","ATL","G",27,18.74],["Zach Edey","MEM","C",28,18.66],["Alex Caruso","OKC","G",21,18.59],["Donte DiVincenzo","MIN","G",1,18.59],["Ja'Kobe Walter","TOR","G",31,18.57],["Nic Claxton","CHI","C",21,18.53],["Obi Toppin","IND","A",29,18.48],["T.J. McConnell","IND","G",18,18.33],["Pelle Larsson","MIA","G",28,18.22],["Naji Marshall","DAL","A",26,18.15],["Jordan Goodwin","PHX","G",27,18.05],["Zaccharie Risacher","DAL","A",30,18.04],["Brice Sensabaugh","UTA","A",33,18.03],["Kris Dunn","DEN","G",30,18.02],["Kevin Porter Jr.","ORL","G",12,17.98],["Jamal Shead","TOR","G",31,17.89],["Keaton Wagler","LAC","G",30,17.86],["Quenton Jackson","IND","G",21,17.82],["Buddy Hield","CHI","G",29,17.54],["Dennis Schröder","CHA","G",20,17.48],["Cam Thomas","UTA","",12,17.47],["Yves Missi","NOP","C",21,17.41],["Draymond Green","GSW","A",24,17.4],["Max Strus","LAC","G",25,17.33],["Caleb Martin","DAL","A",23,17.3],["Egor Dëmin","BRK","G",25,17.14],["Keldon Johnson","SAS","A",25,17.12],["Javon Small","MEM","G",26,17.1],["Danny Wolf","BRK","A",27,17.06],["Kenrich Williams","OKC","G",32,17.04],["Brandon Williams","GSW","G",25,16.96],["Julian Strawther","DEN","G",14,16.92],["Khaman Maluach","PHX","C",31,16.82],["Landry Shamet","NYK","G",28,16.8],["Luguentz Dort","ATL","G",29,16.76],["Gui Santos","GSW","A",29,16.75],["Isaiah Stewart","MEM","A",28,16.68],["Meleek Thomas","CLE","G",27,16.64],["Robert Williams","POR","C",25,16.59],["Jerami Grant","MEM","A",24,16.28],["Scoot Henderson","POR","G",32,16.22],["Joan Beringer","MIN","A",25,16.19],["Dominick Barlow","PHI","A",14,16.08],["Mo Bamba","UTA","C",20,15.89],["Mitchell Robinson","BOS","C",24,15.87],["Reed Sheppard","HOU","G",28,15.87],["Bobby Portis","MIA","A",32,15.86],["Sam Merrill","CLE","G",26,15.84],["DeMar DeRozan","-","A",26,15.77],["Jake LaRavia","LAL","A",31,15.6],["Jaylen Wells","MEM","A",34,15.56],["Isaiah Jackson","LAC","A",26,15.54],["Morez Johnson Jr.","DAL","A",29,15.5],["Trey Lyles","MIN","A",33,15.45],["Sandro Mamukelashvili","LAL","A",32,15.32],["Matisse Thybulle","LAL","A",31,15.25],["Oso Ighodaro","PHX","C",29,15.2],["Ryan Kalkbrenner","CHA","C",30,15.09],["Kasparas Jakučionis","MIL","G",22,15.04],["Maxime Raynaud","SAC","C",10,14.98],["Mario Hezonja","CLE","A",24,14.97],["Goga Bitadze","ORL","C",25,14.94],["Collin Sexton","LAL","G",31,14.69],["Jordan Poole","BRK","G",28,14.64],["Bennett Stirtz","OKC","G",32,14.63],["Dean Wade","PHI","A",20,14.57],["Jock Landale","ATL","C",18,14.46],["Andrew Wiggins","MIA","A",30,14.4],["Corey Kispert","ATL","A",23,14.38],["Ron Holland","DET","A",29,14.35],["Baylor Scheierman","BOS","G",30,14.22],["Noah Clowney","BRK","A",32,14.09],["Ziaire Williams","LAL","A",29,14.0],["Marcus Smart","HOU","G",25,13.99],["Isaac Okoro","CHI","A",31,13.94],["Jamison Battle","TOR","A",27,13.88],["Sidy Cissoko","POR","G",32,13.88],["Cason Wallace","OKC","G",3,13.79],["Sam Hauser","BOS","A",31,13.78],["Santi Aldama","DAL","A",21,13.76],["Nikola Vučević","ORL","C",28,13.6],["Taylor Hendricks","MEM","A",29,13.46],["Isaiah Collier","UTA","G",22,13.43],["Ousmane Dieng","MIL","A",22,13.31],["Patrick Williams","CHI","A",22,13.26],["Zuby Ejiofor","ATL","A",25,13.19],["Moritz Wagner","BRK","A",23,13.15],["Thomas Bryant","CLE","C",23,13.02],["Al Horford","GSW","C",28,12.99],["Anfernee Simons","PHI","G",32,12.93],["Bilal Coulibaly","WAS","G",32,12.83],["Allen Graves","TOR","A",31,12.79],["Andre Drummond","NYK","C",22,12.79],["Trevon Brazile","DEN","A",25,12.75],["Scotty Pippen Jr.","MEM","G",15,12.65],["Malik Monk","SAC","G",26,12.64],["Walter Clayton","DAL","G",29,12.46],["Jarace Walker","IND","A",24,12.29],["Christian Anderson Jr.","CHA","G",30,12.27],["Grant Williams","CHA","A",18,12.25],["Ryan Conwell","MIA","G",30,12.19],["Jalen Slawson","IND","A",29,12.08],["Kris Murray","MEM","A",29,12.05],["Tyrese Proctor","CLE","G",27,12.05],["Jaylin Sellers","CHI","",9,11.85],["Kentavious Caldwell-Pope","PHI","G",32,11.82],["Marvin Bagley III","DEN","A",30,11.8],["Jaylon Tyson","CLE","G",17,11.7],["John Ukomadu","WAS","",4,11.69],["Kobe Sanders","LAC","G",30,11.69],["Leonard Miller","CHI","A",18,11.64],["Ryan Dunn","PHX","A",31,11.58],["Gradey Dick","LAC","G",24,11.56],["Nikola Jović","MIA","A",23,11.56],["Mike Conley","BOS","G",13,11.47],["Svi Mykhailiuk","UTA","G",28,11.45],["GG Jackson II","MEM","A",12,11.27],["Leaky Black","SAC","",24,11.23],["Miles McBride","NYK","G",21,11.23],["Luka Garza","BOS","C",28,11.03],["Nate Ament","MIL","A",27,10.99],["Grant Nelson","BRK","",16,10.97],["Hannes Steinbach","CHA","C",11,10.97],["Jabari Walker","PHI","A",26,10.89],["Tyler Bilodeau","BRK","A",7,10.88],["Tre Johnson","WAS","G",30,10.86],["Javonte Green","DET","G",27,10.85],["Karlo Matković","NOP","A",20,10.85],["Sion James","CHA","G",30,10.83],["Trendon Watford","NOP","A",19,10.82],["Baba Miller","LAC","A",25,10.7],["Clint Capela","HOU","C",13,10.69],["Jay Huff","IND","C",25,10.66],["Tidjane Salaün","CHA","A",27,10.6],["Luke Kennard","PHX","G",25,10.58],["Braden Smith","IND","G",18,10.55],["Max Christie","DAL","G",27,10.45],["Steven Adams","HOU","C",13,10.42],["Jordan Hawkins","CHI","G",18,10.41],["Tyler Kolek","NYK","G",27,10.41],["Gary Payton II","GSW","G",29,10.37],["Jordan Walsh","BOS","G",29,10.37],["Bryce McGowens","NOP","G",19,10.32],["Will Richard","GSW","G",29,10.28],["Georges Niang","GSW","A",32,10.25],["Yanic Konan Niederhäuser","LAC","C",10,10.16],["Pete Nance","MIL","A",16,10.07],["DeAndre Jordan","NOP","C",10,10.05],["Adem Bona","PHI","A",24,9.98],["Herbert Jones","NOP","A",31,9.95],["Luke Kornet","SAS","C",31,9.91],["Deandre Ayton","WAS","C",25,9.73],["A.J. Green","MIL","G",32,9.71],["Carter Bryant","SAS","A",33,9.7],["Jaylin Williams","OKC","A",12,9.65],["Zyon Pullin","MIN","G",18,9.63],["Tobe Awaka","CHI","A",5,9.6],["Dylan Cardwell","SAC","C",20,9.58],["Keon Ellis","BRK","G",29,9.55],["Ebuka Okorie","DET","G",15,9.49],["Noa Essengue","CHI","A",27,9.45],["Norchad Omier","CLE","A",12,9.41],["RayJ Dennis","ATL","G",11,9.41],["Craig Porter Jr.","CLE","G",22,9.39],["Trayce Jackson-Davis","TOR","A",15,9.38],["Jase Richardson","ORL","G",19,9.35],["Royce O'Neale","CHA","A",20,9.25],["Nikola Topić","OKC","G",12,9.23],["Jalen Pickett","LAC","G",11,9.2],["Gary Trent Jr.","POR","G",16,9.06],["Micah Peavy","OKC","G",21,8.97],["Josh Okogie","UTA","G",32,8.93],["Tolu Smith","DET","A",19,8.85],["Hugo González","BOS","G",31,8.83],["Tyreke Key","TOR","",1,8.82],["Jaylen Clark","MIN","G",17,8.81],["Jose Alvarado","NYK","G",24,8.77],["Elijah Harkless","DET","G",13,8.73],["Will Riley","WAS","A",30,8.64],["Larry Nance Jr.","IND","A",29,8.61],["LJ Cryer","GSW","G",18,8.59],["Kyle Filipowski","UTA","C",21,8.51],["Nate Bittle","TOR","C",8,8.48],["Jaron Pierre Jr.","NOP","G",7,8.35],["Graham Ike","GSW","",17,8.29],["Bub Carrington","WAS","G",27,8.28],["Zach Collins","CHI","A",19,8.27],["Drew Peterson","-","",2,8.25],["Alijah Martin","TOR","G",29,8.22],["James Wiseman","NYK","",21,8.12],["Jevon Carter","ORL","G",25,8.06],["Tim Hardaway Jr.","MIA","A",17,8.05],["Jarred Vanderbilt","LAL","A",23,8.02],["Jordan McLaughlin","SAS","G",24,7.99],["Blake Wesley","IND","G",7,7.98],["Jamaree Bouyea","PHX","G",17,7.93],["Josh Green","UTA","G",20,7.88],["Bennedict Mathurin","NOP","G",13,7.86],["Johnny Furphy","IND","G",4,7.75],["Ryan Nembhard","DEN","G",15,7.74],["Asa Newell","ATL","A",5,7.72],["Jonathan Mogbo","SAC","A",5,7.69],["Dru Smith","MIA","G",16,7.45],["Carson Cooper","LAL","",5,7.33],["Sergio de Larrea","DAL","G",6,7.29],["Cam Whitmore","DEN","A",4,7.26],["Adou Thiero","LAL","A",15,7.21],["Bogdan Bogdanović","HOU","G",27,7.18],["Bryce Hopkins","DEN","",11,7.17],["Jayson Kent","POR","A",21,7.16],["Emanuel Sharp","SAC","G",30,6.92],["Oscar Tshiebwe","HOU","C",13,6.91],["Nique Clifford","OKC","G",29,6.85],["Tarris Reed Jr.","SAS","C",22,6.84],["Dailyn Swain","CHI","A",10,6.82],["Micah Potter","POR","C",20,6.82],["Joshua Jefferson","BRK","A",5,6.81],["Harrison Barnes","SAS","A",29,6.74],["Chaney Johnson","BRK","A",19,6.7],["Gabe Vincent","SAC","G",13,6.68],["Jordan Clarkson","NYK","G",15,6.65],["Olivier-Maxence Prosper","MEM","A",23,6.65],["Mohamed Diawara","NYK","A",16,6.6],["Myron Gardner","MIA","A",22,6.57],["Ben Saraf","BRK","G",2,6.55],["Spencer Jones","DEN","A",13,6.48],["Rayan Rupert","PHI","G",6,6.46],["Jamal Cain","ORL","A",24,6.4],["Ja'Kobi Gillespie","SAS","G",14,6.36],["Caris LeVert","MIL","G",11,6.3],["Josh Dix","OKC","",16,6.28],["Khris Middleton","WAS","A",23,6.27],["Kobe Brown","IND","A",11,6.16],["Jalen Wilson","ATL","A",4,6.14],["Malachi Smith","TOR","G",12,6.11],["Simone Fontecchio","MIA","A",16,6.07],["Vít Krejčí","POR","G",7,6.05],["Tristan Enaruna","-","A",3,6.04],["Quinten Post","MEM","C",17,5.94],["Tony Bradley","-","C",9,5.81],["Yang Hansen","POR","C",14,5.8],["Marcus Sasser","DAL","G",17,5.71],["Chris Cenac Jr.","BOS","A",11,5.6],["Jahmai Mashack","MEM","G",20,5.59],["Cormac Ryan","MIL","G",5,5.44],["Pacôme Dadiet","NYK","A",17,5.4],["Nick Martinelli","LAC","A",11,5.37],["Labaron Philon Jr.","PHI","G",22,5.24],["Chris Youngblood","POR","G",11,5.2],["Daeqwon Plowden","SAC","G",21,5.14],["Dalen Terry","-","A",2,5.1],["Josh Minott","BRK","A",16,5.07],["Branden Carlson","POR","C",19,5.0],["Tyus Jones","DEN","G",22,4.92],["Cam Christie","LAC","G",14,4.84],["Brooks Barnhizer","OKC","A",20,4.78],["Riley Minix","-","A",4,4.74],["Kyle Anderson","TOR","A",15,4.67],["Kevon Looney","LAL","C",8,4.62],["Ron Harper Jr.","BOS","G",19,4.59],["Jericho Sims","MIL","C",19,4.57],["Cameron Carr","LAL","G",11,4.55],["Colin Castleton","ORL","C",9,4.54],["Justin Edwards","PHI","A",16,4.52],["Tacko Fall","PHI","",13,4.52],["Chaz Lanier","DET","G",18,4.42],["Taurean Prince","DET","A",3,4.34],["John Tonje","POR","G",8,4.22],["Rafael Castro","ATL","",1,4.2],["Zack Austin","CLE","",4,4.2],["Malevy Leons","GSW","A",15,4.14],["Dalton Knecht","NYK","G",10,4.13],["Zeke Nnaji","LAC","A",8,4.11],["Rasheer Fleming","PHX","A",16,4.09],["Liam McNeeley","CHA","A",11,3.99],["PJ Hall","CHA","C",2,3.95],["Drake Powell","BRK","G",5,3.86],["Alex Morales","ORL","G",16,3.83],["Johni Broome","MIN","",9,3.83],["Pat Spencer","PHX","G",9,3.81],["Dillon Mitchell","BOS","A",3,3.75],["Kam Jones","MIL","G",1,3.5],["Quadir Copeland","HOU","G",1,3.5],["Alpha Diallo","DEN","A",12,3.43],["Isaiah Crawford","HOU","A",20,3.42],["Jaden Hardy","LAL","G",10,3.33],["Koa Peat","PHX","A",14,3.29],["Jaden Bradley","TOR","G",11,3.25],["Moussa Cissé","DAL","C",19,3.15],["Terance Mann","NOP","G",14,3.12],["Tobi Lawal","DAL","A",8,3.12],["Duop Reath","PHX","",10,3.1],["Malik Dia","NOP","",2,3.1],["Bogoljub Markovic","MIL","A",6,3.0],["Devin Carter","BOS","G",4,3.0],["Julian Phillips","HOU","A",1,3.0],["Mason Plumlee","-","",2,2.95],["David Jones García","SAS","G",11,2.91],["Karim López","MEM","A",7,2.78],["Nick Richards","MIA","C",12,2.76],["Julian Reese","NOP","A",6,2.69],["Bruce Thornton","HOU","G",16,2.62],["Tre Mann","WAS","G",15,2.61],["Isaiah Evans","MIN","A",10,2.54],["Isaac Jones","DET","A",9,2.45],["AJ Johnson","NOP","G",7,2.33],["Dorian Finney-Smith","ATL","A",10,2.27],["Lawson Lovering","-","",7,2.25],["Jae'Sean Tate","HOU","A",18,2.22],["Ernest Udeh Jr.","CLE","C",1,2.2],["Caleb Love","PHI","G",6,2.0],["Alex Karaban","SAC","A",10,1.94],["Jett Howard","DAL","G",8,1.92],["DaRon Holmes","DEN","A",8,1.9],["Felix Okpara","WAS","C",5,1.78],["Anthony Gill","WAS","A",8,1.76],["Cody Williams","MIN","A",15,1.47],["Bronny James","LAL","G",9,1.37],["Chris Mañon","LAL","G",2,1.35],["Jonas Aidoo","UTA","",1,1.2],["Ben Sheppard","IND","G",1,1.13],["Keshad Johnson","MIA","A",3,1.11],["Kon Knueppel","CHA","G",1,1.0],["Maliq Brown","SAS","A",3,0.81],["Khalifa Diop","CLE","",3,0.49],["Tyler Nickel","NYK","A",4,0.23],["Adam Flagler","-","G",0,0],["Ak Okereke","-","A",0,0],["Alex Toohey","-","A",0,0],["Andre Jackson Jr","-","G",0,0],["Antonio Reeves","-","G",0,0],["Ariel Hukporti","PHI","C",0,0],["Arthur Kaluma","LAL","A",0,0],["Ben Simmons","SAC","G",0,0],["Bez Mbeng","-","G",0,0],["Blake Hinson","-","A",0,0],["Bradley Beal","LAC","G",0,0],["Bruce Brown","-","G",0,0],["Caleb Houstan","-","G",0,0],["Chris Livingston","-","A",0,0],["Christian Koloko","-","C",0,0],["Chucky Hepburn","UTA","G",0,0],["Cj Huntley","-","A",0,0],["Curtis Jones","-","G",0,0],["David Roddy","-","A",0,0],["Dereck Lively II","DAL","C",0,0],["Dillon Jones","-","A",0,0],["Drew Timme","PHX","A",1,0.0],["Duke Miles","-","G",0,0],["Dwight Powell","-","C",0,0],["Emanuel Miller","-","A",0,0],["Enrique Freeman","-","A",0,0],["Gary Harris","-","G",0,0],["Harrison Ingram","UTA","A",1,0.0],["Hayden Gray","-","G",0,0],["Haywood Highsmith","-","A",0,0],["Henri Veesaar","ATL","C",0,0],["Isaiah Livers","-","A",0,0],["Izaiyah Nelson","ORL","A",0,0],["Jack Kayil","-","G",0,0],["Jahmir Young","-","G",0,0],["Jamir Watkins","WAS","A",0,0],["Jayden Quaintance","SAS","A",0,0],["Jeff Green","-","A",0,0],["Jeremy Sochan","-","A",0,0],["Jimmy Butler","GSW","A",0,0],["John Poulakidas","-","G",0,0],["Jonathan Isaac","ORL","A",0,0],["Jordan Miller","LAC","G",0,0],["Kennedy Chandler","-","G",0,0],["Kenyon Martin Jr","-","A",0,0],["Kevin Love","-","A",0,0],["Kevin Mccullar Jr","-","G",0,0],["Kj Simpson","-","G",0,0],["Kobe Bufkin","-","G",1,0.0],["Koby Brea","-","G",0,0],["Kristaps Porzingis","GSW","C",0,0],["Kylan Boswell","CHA","G",0,0],["Kyle Lowry","-","G",0,0],["Malique Lewis","-","A",0,0],["Marjon Beauchamp","-","A",0,0],["Mark Williams","PHX","C",0,0],["Max Shulga","-","G",0,0],["Michael Ajayi","CHA","G",0,0],["Milos Uzan","-","G",0,0],["Moses Moody","GSW","G",0,0],["Mouhamed Gueye","ATL","A",0,0],["Nae'qwan Tomlin","CLE","A",0,0],["Narcisse Ngoy","-","C",0,0],["Nate Williams","-","G",0,0],["Noah Penda","ORL","G",0,0],["Otega Oweh","-","G",0,0],["Pat Connaughton","-","G",0,0],["Reece Beekman","-","",1,0.0],["Richie Saunders","MEM","G",0,0],["Rob Dillingham","-","G",0,0],["Sean Pedulla","SAC","G",0,0],["Seth Curry","-","G",0,0],["Shaedon Sharpe","POR","G",0,0],["Sharife Cooper","-","G",0,0],["Taelon Peter","-","G",0,0],["Taj Gibson","-","A",0,0],["Tamar Bates","-","G",0,0],["Tarik Biberovic","DAL","A",0,0],["Thanasis Antetokounmpo","-","A",0,0],["Thomas Sorber","OKC","C",0,0],["Trevor Keels","-","G",0,0],["Trey Alexander","-","G",0,0],["Trey Jemison","-","C",0,0],["Trey Kaufman-renn","-","A",0,0],["Tristan Vukcevic","WAS","A",0,0],["TyTy Washington","-","G",0,0],["Ugonna Onyenso","DET","C",0,0],["Vladislav Goldin","MIA","C",0,0],["Vsevolod Ishchenko","-","G",0,0],["Xavier Tillman","-","A",0,0],["Yuki Kawamura","-","G",0,0],["Jaden Akins","NYK","",3,-0.15],["Rocco Zikarsky","MIN","C",2,-0.15],["Tre Donaldson","MIA","A",4,-0.15],["Amari Williams","BOS","A",1,-2.08]];
+const FA_CUTOFF='2026-12-27'; // le partite fino a questa data sono gia' comprese in FA_BASE
+
+/* ---------- stato ---------- */
+let S=load();
+if(!S.rose)S.rose=clone(DATA.rose);
+if(!S.credits)S.credits=clone(DATA.credits||{});
+if(!S.usernames)S.usernames={};
+if(!S.gameResults)S.gameResults={};
+if(!S.injuries)S.injuries=[];
+if(!S.injuriesUpdated)S.injuriesUpdated='';
+if(!S.injuriesUpdatedISO)S.injuriesUpdatedISO='';
+if(!S.calendar)S.calendar={};
+if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedISO||new Date(INJ_LIVE.updated).getTime()>new Date(S.injuriesUpdatedISO).getTime())){
+  S.injuries=INJ_LIVE.list;
+  S.injuriesUpdatedISO=INJ_LIVE.updated;
+  S.injuriesUpdated=new Date(INJ_LIVE.updated).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
+  S.injuriesAuto=true;
+}
+S.teams.forEach(migrateTeam);
+faState(S);
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
+/* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
+let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
+let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
+let FA_REMOTE=null;
+let MY_ID=null,MY_TEAM=null,FORM_DOCS={},FORM_READY=false,myTeamJumped=false;
+if(window.FANTA.team!=null)ui.team=window.FANTA.team;
+const MUT_IDS=new Set(['saveP','delP','addBox','clearBox','undoBox','closeYes','undoBtn','doImport','resetYes','doTrade','undoTrade','applyLineups','applyInjuries','clearInjuries','applyNumbers','addTurno','addUtente']);
+const MUT_SEL='#saveP,#delP,#addBox,#clearBox,#undoBox,#closeYes,#undoBtn,#doImport,#resetYes,#doTrade,#undoTrade,#applyLineups,#applyInjuries,#clearInjuries,#applyNumbers,#csvFile,#addTurno,#calPhoto,#newTurnoN,#newTurnoAt,[data-cred],[data-coach],[data-tot],[data-pubturno],[data-delturno],[data-turnoat],[data-fapos],#addUtente,[data-udel],[data-uteam]';
+function canEditTeam(i){return AUTH.isOwner||(MY_TEAM!=null&&MY_TEAM===i)}
+/* ---------- turni: blocco orario delle formazioni dentro la giornata ---------- */
+// Roma è sempre CET (+1) o CEST (+2): per salvare/leggere un orario "all'italiana" in modo
+// corretto tutto l'anno calcolo l'offset vero per quell'istante invece di darlo per scontato.
+function romeLocalToUTC(y,mo,d,hh,mi){
+  const guess=Date.UTC(y,mo-1,d,hh,mi);
+  const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(guess);
+  const g=k=>+p.find(x=>x.type===k).value;
+  const shown=Date.UTC(g('year'),g('month')-1,g('day'),g('hour')%24,g('minute'));
+  return new Date(2*guess-shown);
+}
+function isoToRomeInput(iso){ // per il value di <input type=datetime-local>, come se Roma fosse "locale"
+  const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date(iso));
+  const g=k=>p.find(x=>x.type===k).value;
+  return `${g('year')}-${g('month')}-${g('day')}T${g('hour')==='24'?'00':g('hour')}:${g('minute')}`;
+}
+function parseLocalInput(val){ // "AAAA-MM-GGTHH:mm" (ora italiana per convenzione) -> Date UTC
+  const [datePart,timePart]=String(val||'').split('T');if(!datePart||!timePart)return null;
+  const [y,mo,d]=datePart.split('-').map(Number),[hh,mi]=timePart.split(':').map(Number);
+  if(!y||!mo||!d||isNaN(hh)||isNaN(mi))return null;
+  return romeLocalToUTC(y,mo,d,hh,mi);
+}
+function calEntry(g){if(!S.calendar)S.calendar={};return S.calendar[g]||(S.calendar[g]={photos:[],turni:[]})}
+function turniOf(g){return((S.calendar&&S.calendar[g]&&S.calendar[g].turni)||[]).slice().sort((a,b)=>a.n-b.n)}
+function activeLockTurno(){ // il turno (se c'è) che blocca ADESSO le formazioni per chi non è amministratore
+  const now=Date.now();
+  for(const t of turniOf(S.giornata)){if(!t.published&&now>=new Date(t.lockAt).getTime())return t}
+  return null;
+}
+function lineupsLockedForUsers(){return!!activeLockTurno()}
+// Partita "che conta" per una squadra NBA nella giornata corrente, letta dal calendario:
+// turno in cui gioca, se in casa o in trasferta, e contro chi. Una squadra può comparire più
+// volte nella foto del calendario (es. per via di partite ravvicinate), ma ne conta solo una
+// per giornata: quella con il logo a colori, le altre (sbiadite) vengono scartate in lettura.
+// Abbinamenti incorporati nella pagina, "trasferta@casa" per turno. Stanno nel codice perché quelli
+// scritti solo nei dati condivisi vengono sovrascritti dalla copia che ha il client dell'amministratore.
+// Una foto letta dall'app ha comunque la precedenza, squadra per squadra.
+const CAL_SEED={26:{data:'2026-12-29',turni:[
+  'NOP@TOR CLE@BOS GSW@PHX MIN@DEN',
+  'CHI@ATL LAC@IND ORL@CHA MIA@DAL SAS@MEM MIL@OKC BRK@POR PHI@SAC HOU@LAL',
+  'NOP@DET WAS@TOR NYK@UTA']}};
+function matchupsOf(g){
+  const out={},seed=CAL_SEED[g],t1=turniOf(g).find(x=>x.n===1);
+  if(seed&&(!t1||String(t1.lockAt).startsWith(seed.data)))seed.turni.forEach((riga,i)=>riga.split(' ').forEach(p=>{
+    const [fuori,casa]=p.split('@');
+    if(!out[fuori])out[fuori]={turno:i+1,home:false,opp:casa};
+    if(!out[casa])out[casa]={turno:i+1,home:true,opp:fuori};
+  }));
+  Object.assign(out,S.calendar&&S.calendar[g]&&S.calendar[g].matchups);
+  return Object.keys(out).length?out:null;
+}
+function fixTeamCodes(){ // sigla vecchia WHW -> WAS anche nei dati già salvati, non solo in quelli iniziali
+  const fix=p=>{if(p&&String(p.t||'').trim().toUpperCase()==='WHW')p.t='WAS'};
+  Object.values(S.rose||{}).forEach(l=>(l||[]).forEach(fix));
+  if(S.lastTrade){(S.lastTrade.prevA||[]).forEach(fix);(S.lastTrade.prevB||[]).forEach(fix)}
+}
+function matchupOf(teamCode){
+  const m=matchupsOf(S.giornata);
+  const k=(teamCode||'').trim().toUpperCase();
+  return (m&&k&&m[k])||null;
+}
+function matchupText(teamCode){ // solo testo semplice, per le <option> delle select (niente HTML)
+  const m=matchupOf(teamCode);
+  return m?` · T${m.turno} ${m.home?'casa':'trasferta'} ${m.opp}`:'';
+}
+function matchupHtml(teamCode){ // badge colorato, per le card dei giocatori
+  const m=matchupOf(teamCode);
+  return m?`<div class="det">T${m.turno} ${m.home?'🏠':'✈️'} ${teamBadge(m.opp)}</div>`:'';
+}
+function ensureRosterFreeze(){
+  // Dal momento in cui inizia il turno 1 di una giornata, la rosa schierabile (titolari + sesto
+  // uomo + panchina) e l'allenatore restano fissi per tutta la giornata: da lì in poi si può solo
+  // riordinare tra i giocatori già scelti, mai sostituirne uno con uno preso dal resto del roster.
+  // Scrive solo il client dell'amministratore (è l'unico con permesso di scrittura su "league").
+  if(!AUTH.isOwner)return;
+  // online si aspetta di avere le formazioni inviate dagli altri utenti prima di "fotografarle"
+  if(window.claude&&window.claude.use&&!FORM_READY)return;
+  const g=S.giornata;
+  const en=calEntry(g);
+  if(en.frozen)return;
+  const t1=turniOf(g).find(x=>x.n===1);
+  if(!t1||Date.now()<new Date(t1.lockAt).getTime())return;
+  en.frozen=S.teams.map(x=>({pool:[...x.starters,...x.bench],coach:x.coach}));
+  save();
+}
+function renderRole(){
+  const el=$('#rolebar');if(!el)return;
+  if(!AUTH.ready){el.hidden=false;el.className='rolebar';el.textContent='Sincronizzazione…';return}
+  if(REAL_IS_OWNER&&!AUTH.isOwner){el.hidden=false;el.className='rolebar preview';el.innerHTML='Stai provando l\'app come utente normale. <button id="exitPreview" style="padding:3px 10px;min-height:26px;margin-left:4px">Torna amministratore</button>';return}
+  el.hidden=false;
+  const esci=' <button id="esciBtn" style="padding:3px 12px;min-height:28px;margin-left:6px">Esci</button>';
+  const mia=MY_TEAM!=null&&S.teams[MY_TEAM]?S.teams[MY_TEAM].name:'';
+  if(AUTH.isOwner){el.className='rolebar';el.innerHTML='Amministratore'+(mia?' · '+esc(mia):'')+esci;return}
+  if(AUTH.noData){el.className='rolebar ro';el.innerHTML="In attesa che l'amministratore avvii la sincronizzazione…"+esci;return}
+  if(mia){el.className='rolebar';el.innerHTML=esc(mia)+': puoi cambiare solo la tua formazione.'+esci;return}
+  el.className='rolebar ro';el.innerHTML='Sola lettura: non hai ancora una squadra.'+esci;
+}
+function applyReadOnlyUI(){
+  const ro=AUTH.ready&&!AUTH.isOwner;
+  document.body.classList.toggle('readonly',ro);
+  if(!ro)return;
+  document.querySelectorAll(MUT_SEL).forEach(el=>{if('disabled' in el)el.disabled=true});
+  if(!canEditTeam(ui.team)||lineupsLockedForUsers())document.querySelectorAll('#view [data-cap],#view [data-slot]').forEach(el=>{if('disabled' in el)el.disabled=true});
+}
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function load(){
+  try{const r=localStorage.getItem(KEY);if(r){const s=JSON.parse(r);if(s&&s.teams&&s.teams.length===8)return s}}catch(e){}
+  return fresh();
+}
+function fresh(){return {...clone(DATA.seed),rose:clone(DATA.rose),credits:clone(DATA.credits||{})}}
+function roleOf(name,teamName){
+  const list=S.rose[teamName]||[];
+  const k=norm(name);
+  const hit=list.find(p=>norm(p.n)===k);
+  return hit?hit.s:null;
+}
+function canonicalizeStarters(t){
+  // Riordina il quintetto: centro, ala, ala, guardia, guardia; il sesto resta libero (sesto uomo).
+  const buckets={CENTRI:[],ALI:[],GUARDIE:[]};
+  const other=[];
+  t.starters.forEach(n=>{const r=roleOf(n,t.name);if(buckets[r])buckets[r].push(n);else other.push(n)});
+  const res=[buckets.CENTRI.shift(),buckets.ALI.shift(),buckets.ALI.shift(),buckets.GUARDIE.shift(),buckets.GUARDIE.shift()];
+  const rest=[...buckets.CENTRI,...buckets.ALI,...buckets.GUARDIE,...other];
+  res.push(rest.shift());
+  // quintetto irregolare (manca un ruolo): si lascia com'è, mai un giocatore ripetuto
+  return res.slice(0,5).some(v=>v==null)?t.starters.slice():res;
+}
+function migrateTeam(t){
+  const oldCapName=t.starters[t.captain??0];
+  const ns=canonicalizeStarters(t);
+  const idx=ns.findIndex(n=>norm(n)===norm(oldCapName));
+  t.starters=ns;
+  t.captain=(idx>=0&&idx!==5)?idx:0; // il sesto uomo (indice 5) non può essere capitano
+}
+
+/* ---------- spostamenti in formazione ---------- */
+// La formazione che risulta mettendo `nome` nel posto campo:i; null se la mossa non è ammessa.
+// membro = utente non amministratore: nessuno che abbia già giocato può salire (panca → campo → capitano).
+function lineupMove(t,campo,i,nome,membro){
+  const uguale=(a,b)=>norm(a)===norm(b),ha=(l,n)=>l.some(x=>uguale(x,n));
+  const ruolo=n=>n?roleOf(n,t.name):null;
+  if(campo==='starters'&&hasPlayed(nome)&&!ha(t.starters,nome))return null;
+  const next={starters:t.starters.slice(),bench:t.bench.slice()},prima=next[campo][i];
+  ['starters','bench'].forEach(k=>{const x=next[k].findIndex(n=>uguale(n,nome));if(x>=0)next[k][x]=prima});
+  next[campo][i]=nome;
+  // capitano: resta lui se è ancora fra i cinque, altrimenti lo diventa chi ha preso il suo posto
+  const capIdx=t.captain??0,cap=t.starters[capIdx],dov=next.starters.findIndex(n=>uguale(n,cap));
+  const capNome=dov>=0&&dov<5?cap:next.starters[capIdx];
+  next.starters=canonicalizeStarters({name:t.name,starters:next.starters});
+  let c=next.starters.findIndex(n=>uguale(n,capNome));
+  if(c===5){const j=next.starters.findIndex((n,x)=>x<5&&ruolo(n)===ruolo(capNome));if(j>=0){[next.starters[j],next.starters[5]]=[next.starters[5],next.starters[j]];c=j}}
+  next.captain=c>=0&&c<5?c:0;
+  // quintetto: almeno un centro, due ali e due guardie; riserve (sesto + panca): uno per ruolo.
+  // Una formazione già irregolare si può ancora muovere, purché non peggiori.
+  const serve={CENTRI:1,ALI:2,GUARDIE:2};
+  const buchi=l=>Object.keys(serve).map(r=>Math.max(0,serve[r]-l.starters.filter(n=>ruolo(n)===r).length));
+  const scoperti=l=>Object.keys(serve).map(r=>[l.starters[5],...l.bench].some(n=>ruolo(n)===r)?0:1);
+  for(const f of [buchi,scoperti]){const a=f(t),b=f(next);if(b.some((v,x)=>v>a[x]))return null}
+  const livello=(l,c,n)=>{const s=l.starters.findIndex(x=>uguale(x,n));return s>=0?(s===c?2:1):ha(l.bench,n)?.5:0};
+  if(membro&&[...next.starters,...next.bench].some(n=>hasPlayed(n)&&livello(next,next.captain,n)>livello(t,capIdx,n)))return null;
+  return next;
+}
+function lineupChanges(t,next){return next.starters.join('|')!==t.starters.join('|')||next.bench.join('|')!==t.bench.join('|')}
+function toastTotale(t,prima){const dopo=calcTeam(t).total;if(fmt(dopo)!==fmt(prima))toast(t.name+': totale parziale '+fmt(prima)+' → '+fmt(dopo))}
+
+/* ---------- formazioni rapide (incolla dal forum) ---------- */
+function editDist(a,b){
+  const m=a.length,n=b.length;
+  if(Math.abs(m-n)>2)return 99;
+  const dp=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);
+  for(let j=0;j<=n;j++)dp[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)dp[i][j]=a[i-1]===b[j-1]?dp[i-1][j-1]:1+Math.min(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]);
+  return dp[m][n];
+}
+function matchRosterLine(line,roster){
+  const captain=/\(C\)|\(CAPITANO\)|CAPITANO\b/i.test(line);
+  const sixth=/\(SIXTH(?: MAN)?\)|\(6TH\)|\(6°\)|^6TH\.?\s|\b6TH\b/i.test(line);
+  let s=line
+    .replace(/\((?:C|CAPITANO)\)/ig,'')
+    .replace(/\((?:SIXTH(?: MAN)?|6TH|6°)\)/ig,'')
+    .replace(/^6TH\.?\s+/i,'')
+    .replace(/\bCAPITANO\b/ig,'')
+    .trim();
+  const k=norm(s);
+  if(k.length<3)return null;
+  let hit=roster.find(p=>norm(p.n)===k);
+  if(!hit&&k.length>=5)hit=roster.find(p=>{const pk=norm(p.n);return pk.length>=5&&(pk.includes(k)||k.includes(pk))});
+  if(!hit&&k.length>=6){
+    const maxD=k.length>=10?2:1;
+    let best=null,bestD=99;
+    roster.forEach(p=>{const pk=norm(p.n);if(pk.length<5)return;const d=editDist(k,pk);if(d<bestD){bestD=d;best=p}});
+    if(best&&bestD<=maxD)hit=best;
+  }
+  if(!hit)return null;
+  return{name:hit.n,role:hit.s,captain,sixth};
+}
+const LINEUP_JUNK=new Set(['panca','panchina','quintetto','startinglineup','startinglineups','fromthebench','headcoach','coach','all','sesto','sestouomo','titolari','riserve']);
+const surnameOf=n=>surnameKey(n).split('|')[0];
+function matchCoachName(raw,roster){
+  const coaches=roster.filter(p=>p.s==='COACH');
+  if(!coaches.length)return null;
+  const k=norm(raw);
+  if(!k)return null;
+  let hit=coaches.find(p=>norm(p.n)===k);
+  if(hit)return hit.n;
+  const rawSur=surnameOf(raw);
+  hit=coaches.find(p=>surnameOf(p.n)===rawSur);
+  if(hit)return hit.n;
+  hit=coaches.find(p=>{const pk=norm(p.n);return pk.length>=4&&(pk.includes(k)||k.includes(pk))});
+  if(hit)return hit.n;
+  hit=coaches.find(p=>{const ps=surnameOf(p.n);return ps.length>=3&&rawSur.length>=3&&(ps.includes(rawSur)||rawSur.includes(ps))});
+  if(hit)return hit.n;
+  if(rawSur.length>=4){
+    const maxD=rawSur.length>=8?2:1;
+    let best=null,bestD=99;
+    coaches.forEach(p=>{const ps=surnameOf(p.n);if(ps.length<3)return;const d=editDist(rawSur,ps);if(d<bestD){bestD=d;best=p}});
+    if(best&&bestD<=maxD)hit=best;
+  }
+  return hit?hit.n:null;
+}
+function parseSegment(seg,teamName){
+  const roster=S.rose[teamName]||[];
+  let coach=null;
+  const matched=[];
+  const warn=[];
+  seg.forEach(l=>{
+    if(!l)return;
+    if(!coach){
+      const cm=l.match(/^(?:head\s*coach|coach|all\.?)\s*[:.\-]?\s*(.+)$/i);
+      if(cm){
+        const raw=cm[1].trim();
+        if(raw){
+          const hit=matchCoachName(raw,roster);
+          coach=hit||raw;
+          if(!hit)warn.push('Allenatore "'+raw+'" non trovato in rosa: controllalo a mano.');
+          return;
+        }
+      }
+    }
+    const hit=matchRosterLine(l,roster);
+    if(hit)matched.push(hit);
+    else{
+      const marked=/\(C\)|\(CAPITANO\)|CAPITANO\b|\(SIXTH(?: MAN)?\)|\(6TH\)|\(6°\)|^6TH\.?\s|\b6TH\b/i.test(l);
+      const clean=l.replace(/\((?:C|CAPITANO|SIXTH(?: MAN)?|6TH|6°)\)/ig,'').replace(/^6TH\.?\s+/i,'').trim();
+      const titleCase=/^[A-ZÀ-Ý][a-zà-ÿ'`-]+(?:\s+[A-ZÀ-Ý][a-zà-ÿ'`.-]+){1,3}$/.test(clean);
+      const allCaps=/^[A-ZÀ-Ý]+(?:[ '.-][A-ZÀ-Ý]+){1,3}$/.test(clean)&&!LINEUP_JUNK.has(norm(clean));
+      if(marked)warn.push('"'+l+'" non è in rosa: controllalo a mano.');
+      else if(titleCase||allCaps)warn.push('"'+l+'" sembra un giocatore ma non l\'ho trovato in rosa: controllalo a mano.');
+    }
+  });
+  const sixth=matched.find(p=>p.sixth)||null;
+  const captain=matched.find(p=>p.captain)||null;
+  const rest=matched.filter(p=>p!==sixth);
+  const firstFive=rest.slice(0,5);
+  const pool=rest.slice(5);
+  const cmpName=(a,b)=>surnameKey(a.name).localeCompare(surnameKey(b.name));
+  const buckets={CENTRI:[],ALI:[],GUARDIE:[]};
+  const other=[];
+  firstFive.forEach(p=>{if(buckets[p.role])buckets[p.role].push(p);else other.push(p)});
+  buckets.CENTRI.sort(cmpName);buckets.ALI.sort(cmpName);buckets.GUARDIE.sort(cmpName);
+  const five=[buckets.CENTRI.shift(),buckets.ALI.shift(),buckets.ALI.shift(),buckets.GUARDIE.shift(),buckets.GUARDIE.shift()];
+  const leftoverFive=[...buckets.CENTRI,...buckets.ALI,...buckets.GUARDIE,...other];
+  for(let i=0;i<five.length;i++){if(!five[i]&&leftoverFive.length)five[i]=leftoverFive.shift()}
+  let bench=[...pool,...leftoverFive];
+  let sixthFinal=sixth;
+  if(!sixthFinal&&bench.length){sixthFinal=bench.shift();warn.push('Sesto uomo non indicato chiaramente: ho messo '+sixthFinal.name+', verificalo.')}
+  const ROLE_RANK={CENTRI:0,ALI:1,GUARDIE:2};
+  bench=bench.slice().sort((a,b)=>(ROLE_RANK[a.role]??9)-(ROLE_RANK[b.role]??9)||cmpName(a,b));
+  if(sixthFinal){
+    const covered=new Set(bench.slice(0,4).map(p=>p.role));
+    covered.add(sixthFinal.role);
+    const ROLE_LABEL={CENTRI:'un centro',ALI:'un\'ala',GUARDIE:'una guardia'};
+    const missing=['CENTRI','ALI','GUARDIE'].filter(r=>!covered.has(r));
+    if(missing.length)warn.push('Tra sesto uomo e panchina manca '+missing.map(r=>ROLE_LABEL[r]).join(' e ')+': controlla la formazione.');
+  }
+  const score=five.filter(Boolean).length+(sixthFinal?1:0)+Math.min(bench.length,4)+(coach?1:0);
+  const starters=[...five.map(p=>p?p.name:null),sixthFinal?sixthFinal.name:null];
+  const capIdx=captain?starters.findIndex(n=>n===captain.name):-1;
+  return{coach,starters,bench:bench.slice(0,4).map(p=>p.name),capIdx,score,warn};
+}
+function parseLineups(text){
+  const txt=String(text).replace(/\r\n?/g,'\n');
+  const lines=txt.split('\n').map(l=>l.trim());
+  const teamNames=S.teams.map(t=>t.name);
+  lines.forEach(l=>{
+    const m=l.match(/^(.{2,40}?)\s+[eè]\s+([A-Za-zÀ-ÿ0-9_. ]{2,30})$/i);
+    if(m){
+      const uname=m[1].trim();
+      const cand=teamNames.find(n=>n.toLowerCase()===m[2].trim().toLowerCase());
+      if(cand){S.usernames=S.usernames||{};S.usernames[uname]=cand}
+    }
+  });
+  const idxByName={};
+  lines.forEach((l,i)=>{if(l&&Object.prototype.hasOwnProperty.call(S.usernames||{},l))(idxByName[l]=idxByName[l]||[]).push(i)});
+  const allPositions=[];Object.values(idxByName).forEach(arr=>allPositions.push(...arr));allPositions.sort((a,b)=>a-b);
+  const results=[];
+  teamNames.forEach(team=>{
+    const uname=Object.keys(S.usernames||{}).find(u=>S.usernames[u]===team);
+    if(!uname){results.push({team,ok:false,issues:['Nessun utente collegato a questa squadra: aggiungi una riga "NomeUtente è '+team+'".']});return}
+    const positions=idxByName[uname]||[];
+    if(!positions.length){results.push({team,ok:false,issues:['Non ho trovato un post di '+uname+' nel testo.']});return}
+    let best=null;
+    positions.forEach(startIdx=>{
+      const nextIdx=allPositions.find(p=>p>startIdx);
+      const seg=lines.slice(startIdx+1,nextIdx!=null?nextIdx:lines.length);
+      const parsed=parseSegment(seg,team);
+      if(!best||parsed.score>best.score)best=parsed;
+    });
+    if(!best||best.score<5){results.push({team,ok:false,issues:['Formazione non riconosciuta nel post di '+uname+'.']});return}
+    results.push({team,ok:true,...best});
+  });
+  return results;
+}
+function applyLineups(text){
+  const results=parseLineups(text);
+  const lines=[];
+  results.forEach(r=>{
+    if(!r.ok){lines.push(r.team+': '+r.issues.join(' '));return}
+    const team=S.teams.find(t=>t.name===r.team);
+    const issues=[];
+    const labels=['Centro','Ala','Ala','Guardia','Guardia','Sesto uomo'];
+    const oldCaptainName=team.starters[team.captain??0];
+    const newStarters=team.starters.slice();
+    r.starters.forEach((n,i)=>{if(n)newStarters[i]=n;else issues.push(labels[i]+' non riconosciuto, lasciato il precedente')});
+    team.starters=newStarters;
+    {
+      const used=new Set(newStarters.map(n=>norm(n)));
+      const nb=[];
+      (r.bench||[]).slice(0,4).forEach(n=>{if(n&&!used.has(norm(n))){nb.push(n);used.add(norm(n))}});
+      const askedFull=(r.bench||[]).length>=4;
+      if(nb.length<4){
+        for(const n of (team.bench||[])){
+          if(nb.length>=4)break;
+          if(n&&!used.has(norm(n))){nb.push(n);used.add(norm(n))}
+        }
+      }
+      if(nb.length<4)issues.push('panchina incompleta, alcuni slot non aggiornati');
+      else if(!askedFull)issues.push('panchina incompleta, mantenuti alcuni nomi precedenti');
+      team.bench=nb;
+    }
+    if(r.coach)team.coach=r.coach;else issues.push('allenatore non riconosciuto, lasciato il precedente');
+    if(r.capIdx>=0){
+      team.captain=r.capIdx;
+    }else{
+      const keepIdx=newStarters.findIndex(n=>n&&norm(n)===norm(oldCaptainName));
+      if(keepIdx>=0)team.captain=keepIdx;
+      else issues.push('ERRORE: capitano non indicato nel testo e il precedente capitano non è più in formazione: verifica e imposta il capitano a mano.');
+    }
+    if(r.warn&&r.warn.length)issues.push(...r.warn);
+    lines.push(r.team+(issues.length?': '+issues.join('; '):': aggiornata'));
+  });
+  return lines.join('\n');
+}
+
+/* ---------- injury report (incolla da CBS Sports) ---------- */
+function splitCsvLine(l){
+  const out=[];let cur='',q=false;
+  for(let i=0;i<l.length;i++){
+    const c=l[i];
+    if(q){
+      if(c==='"'){if(l[i+1]==='"'){cur+='"';i++}else q=false}
+      else cur+=c;
+    }else{
+      if(c==='"')q=true;
+      else if(c===','){out.push(cur);cur=''}
+      else cur+=c;
+    }
+  }
+  out.push(cur);
+  return out.map(s=>s.trim());
+}
+function parseInjuries(text){
+  const lines=String(text).replace(/\r\n?/g,'\n').split('\n').map(l=>l.trim()).filter(Boolean);
+  const out=[];const warn=[];
+  lines.forEach(l=>{
+    const f=splitCsvLine(l);
+    if(f.length<2)return;
+    if(/^team$/i.test(f[0])&&/^player$/i.test(f[1]||''))return; // intestazione
+    const [team,player,pos,updated,injury,status]=f;
+    if(!team||!player){warn.push('Riga non riconosciuta: "'+l+'"');return}
+    out.push({team,player,pos:pos||'',updated:updated||'',injury:injury||'',status:status||''});
+  });
+  return{list:out,warn};
+}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}pushState()},150)}
+let pushBusy=false,pushAgain=false,lastFaPushed='';
+async function pushState(){
+  if(!AUTH.isOwner)return;
+  if(typeof window.claude==='undefined'||!window.claude.use)return;
+  if(pushBusy){pushAgain=true;return}
+  pushBusy=true;
+  try{
+    const db=await claude.use('db');
+    if(db){
+      const {fa,...rest}=clone(S);
+      await db.doc('league/state').set(rest);
+      const pub={tot:fa?.tot||{},cur:fa?.cur||{},roles:fa?.roles||{},names:fa?.names||{},teams:fa?.teams||{},seen:fa?.seen||{}};
+      const js=JSON.stringify(pub);
+      if(js!==lastFaPushed){await db.doc('league/fa').set(pub);lastFaPushed=js}
+    }
+  }catch(e){}
+  pushBusy=false;
+  if(pushAgain){pushAgain=false;pushState()}
+}
+function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
+
+/* ---------- motore di calcolo (stesse regole del foglio) ---------- */
+let boxIdx=null;
+function indexBox(){boxIdx=S.box.map(p=>({p,k:norm(p.n)}))}
+function snapshotBox(){return{box:clone(S.box),gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts)}}
+function restoreBoxSnapshot(u){S.box=u.box;S.gameResults=u.gameResults||{};indexBox();S.teams.forEach((t,i)=>t.coachPts=u.coach[i])}
+function findPlayer(name){
+  if(!boxIdx)indexBox();
+  const k=norm(name);if(!k)return null;
+  let h=boxIdx.find(x=>x.k===k);if(h)return h.p;
+  h=boxIdx.find(x=>x.k.includes(k));if(h)return h.p;            // come "*nome*" di Excel
+  if(k.length>=8){h=boxIdx.find(x=>x.k.length>=8&&k.includes(x.k));if(h)return h.p}
+  return null;
+}
+function hasPlayed(name){
+  const p=findPlayer(name);
+  return !!(p&&!p.dnp);
+}
+function calcPlayer(name){
+  const p=findPlayer(name);
+  if(!p)return{status:'missing',base:0};
+  if(p.dnp)return{status:'dnp',base:0};
+  return{status:'ok',p,...scoreLine(p)};
+}
+function scoreLine(p){
+  const v={reb:p.reb*1.2,ast:p.ast*1.5,stl:p.stl*2,blk:p.blk*2,tov:p.tov*-1,pf:p.pf*-0.5,pts:p.pts};
+  const foul=v.pf<-2.5?-5:0;
+  const T=(v.pts>9.9)+(v.reb>11.9)+(v.ast>14.9)+(v.stl>14.9)+(v.blk>14.9);
+  const bonus=T<2?0:T===2?5:T===3?10:50;
+  const base=v.reb+v.ast+v.stl+v.blk+v.tov+v.pf+v.pts+foul+bonus;
+  return{v,foul,bonus,T,base};
+}
+function calcTeam(t){
+  const rows=[];
+  const capIdx=t.captain??0;
+  t.starters.forEach((n,i)=>{const c=calcPlayer(n);const isCap=i===capIdx;const m=isCap?2:1;rows.push({kind:isCap?'cap':'tit',name:n,mult:m,c,val:c.base*m})});
+  const cp=Number(t.coachPts)||0;
+  rows.push({kind:'coach',name:t.coach,mult:1,c:{status:'manual'},val:cp});
+  t.bench.forEach(n=>{const c=calcPlayer(n);rows.push({kind:'ris',name:n,mult:.5,c,val:c.base*.5})});
+  return{rows,total:rows.reduce((a,r)=>a+r.val,0)};
+}
+function dayResults(){
+  const res=S.teams.map(t=>({name:t.name,...calcTeam(t)}));
+  res.forEach(r=>{const rank=1+res.filter(o=>o.total>r.total+1e-9).length;r.rank=rank;r.lp=LP[rank-1]||0});
+  return res;
+}
+function standingsList(){
+  const L=S.teams.map(t=>({name:t.name,pts:Number(S.standings[t.name])||0}));
+  L.forEach(r=>r.rank=1+L.filter(o=>o.pts>r.pts).length);
+  return L.sort((a,b)=>b.pts-a.pts);
+}
+
+/* ---------- parser boxscore Basketball Reference ---------- */
+function parseBox(text){
+  const t=text.replace(/[",;]/g,' ').replace(/ /g,' ').replace(/Did Not Play|Did Not Dress|Not With Team|Player Suspended/gi,' DNP ');
+  const tok=t.split(/\s+/).filter(Boolean);
+  const isTime=s=>/^\d{1,3}:\d{2}$/.test(s), isInt=s=>/^\d+$/.test(s), isPct=s=>/^(1\.000|\.\d{3})$/.test(s), isDec=s=>/^-?\d+\.\d$/.test(s), isPM=s=>/^[+-]?\d+$/.test(s);
+  const JUNK=/^(Starters|Reserves|Team|Totals|Basic|Advanced|Box|Score|Stats|MP|FG|FGA|FG%|3P|3PA|3P%|FT|FTA|FT%|ORB|DRB|TRB|AST|STL|BLK|TOV|PF|PTS|GmSc|\+\/-|TS%|eFG%|3PAr|FTr|ORB%|DRB%|TRB%|AST%|STL%|BLK%|TOV%|USG%|ORtg|DRtg|BPM|DNP|\(\d+-\d+\))$/;
+  const looksNum=s=>/^[+-]?[\d.:]+%?$/.test(s);
+  const out=[];let buf=[];
+  const nameFrom=b=>{const n=[];for(let k=b.length-1;k>=0;k--){if(looksNum(b[k])||JUNK.test(b[k]))break;n.unshift(b[k])}return n.join(' ')};
+  for(let i=0;i<tok.length;i++){
+    const w=tok[i];
+    if(w==='DNP'){const n=nameFrom(buf);buf=[];if(n)out.push({n,dnp:1});continue}
+    if(isTime(w)){
+      const n=nameFrom(buf);buf=[];
+      let j=i+1;const ints=[];
+      const need=()=>{if(j<tok.length&&isInt(tok[j]))return +tok[j++];return null};
+      const pct=()=>{if(j<tok.length&&isPct(tok[j]))j++};
+      let ok=true;const g=[];
+      for(const step of ['i','i','p','i','i','p','i','i','p','i','i','i','i','i','i','i','i','i']){
+        if(step==='p'){pct();continue}
+        const v=need();if(v===null){ok=false;break}g.push(v);
+      }
+      if(!ok||!n)continue;
+      // g: fg fga 3p 3pa ft fta orb drb trb ast stl blk tov pf pts (15)
+      if(g.length<15)continue;
+      if(j<tok.length&&isDec(tok[j]))j++;
+      if(j<tok.length&&isPM(tok[j]))j++;
+      out.push({n,mp:w,reb:g[8],ast:g[9],stl:g[10],blk:g[11],tov:g[12],pf:g[13],pts:g[14]});
+      i=j-1;continue;
+    }
+    buf.push(w);
+    if(buf.length>60)buf=buf.slice(-30);
+  }
+  return out;
+}
+function addFromText(txt){
+  const list=parseBox(txt);
+  if(!list.length){ui.msg='Non ho riconosciuto nessun giocatore. Copia tutta la pagina della partita o la tabella con le statistiche.';return false}
+  S.boxUndo=snapshotBox();
+  faSnapshot();faTrack(list,boxDate(txt));
+  const before=S.box.length,add=mergeBox(list,false);
+  const cambi=faBoxTeams(txt,boxDate(txt));
+  const games=mergeGames(parseGames(txt));
+  if(games)applyAutoCoach();
+  const gmsg=(games?` Punti allenatori calcolati per ${games*2} squadre NBA.`:'')+(cambi.length?` Cambio squadra: ${cambi.join(', ')}.`:'');
+  ui.msg=(add?`Aggiunti ${add} giocatori. Totale ${nPlayers().a}.`:`Questa partita era già caricata (${list.length} giocatori già presenti).`)+gmsg;
+  save();return true;
+}
+function mergeBox(list,replace){
+  const base=replace?[]:S.box.slice();
+  const seen=new Set(base.map(p=>norm(p.n)));
+  let added=0;
+  list.forEach(p=>{const k=norm(p.n);if(!seen.has(k)){seen.add(k);base.push(p);added++}});
+  S.box=base;indexBox();return added;
+}
+
+/* ---------- punti allenatori (automatico dal boxscore) ---------- */
+function parseGames(text){
+  const t=text.replace(/[",;]/g,' ').replace(/ /g,' ').replace(/Did Not Play|Did Not Dress|Not With Team|Player Suspended/gi,' DNP ');
+  const tok=t.split(/\s+/).filter(Boolean);
+  const isTime=s=>/^\d{1,3}:\d{2}$/.test(s), isInt=s=>/^\d+$/.test(s), isPct=s=>/^(1\.000|\.\d{3})$/.test(s), isDec=s=>/^-?\d+\.\d$/.test(s), isPM=s=>/^[+-]?\d+$/.test(s);
+  const JUNK=/^(Starters|Reserves|Team|Totals|Basic|Advanced|Box|Score|Stats|MP|FG|FGA|FG%|3P|3PA|3P%|FT|FTA|FT%|ORB|DRB|TRB|AST|STL|BLK|TOV|PF|PTS|GmSc|\+\/-|TS%|eFG%|3PAr|FTr|ORB%|DRB%|TRB%|AST%|STL%|BLK%|TOV%|USG%|ORtg|DRtg|BPM|DNP|\(\d+-\d+\))$/;
+  const looksNum=s=>/^[+-]?[\d.:]+%?$/.test(s);
+  const STEPS=['i','i','p','i','i','p','i','i','p','i','i','i','i','i','i','i','i','i'];
+  const blocks=[];let cur={players:[],pts:null};
+  let buf=[];
+  const nameFrom=b=>{const n=[];for(let k=b.length-1;k>=0;k--){if(looksNum(b[k])||JUNK.test(b[k]))break;n.unshift(b[k])}return n.join(' ')};
+  for(let i=0;i<tok.length;i++){
+    const w=tok[i];
+    if(/^team$/i.test(w)&&/^totals$/i.test(tok[i+1]||'')){
+      buf=[];
+      let j=i+2;
+      const need=()=>{if(j<tok.length&&isInt(tok[j]))return +tok[j++];return null};
+      const pct=()=>{if(j<tok.length&&isPct(tok[j]))j++};
+      const mp=need();
+      if(mp!==null){
+        let ok=true;const g=[];
+        for(const step of STEPS){if(step==='p'){pct();continue}const v=need();if(v===null){ok=false;break}g.push(v)}
+        if(ok&&g.length>=15){cur.pts=g[14];if(j<tok.length&&isDec(tok[j]))j++;if(j<tok.length&&isPM(tok[j]))j++}
+      }
+      i=j-1;
+      blocks.push(cur);cur={players:[],pts:null};
+      continue;
+    }
+    if(w==='DNP'){const n=nameFrom(buf);buf=[];if(n)cur.players.push(n);continue}
+    if(isTime(w)){
+      const n=nameFrom(buf);buf=[];
+      let j=i+1;
+      const need=()=>{if(j<tok.length&&isInt(tok[j]))return +tok[j++];return null};
+      const pct=()=>{if(j<tok.length&&isPct(tok[j]))j++};
+      let ok=true;const g=[];
+      for(const step of STEPS){if(step==='p'){pct();continue}const v=need();if(v===null){ok=false;break}g.push(v)}
+      if(ok&&n&&g.length>=15){
+        if(j<tok.length&&isDec(tok[j]))j++;
+        if(j<tok.length&&isPM(tok[j]))j++;
+        cur.players.push(n);
+        i=j-1;
+      }
+      continue;
+    }
+    buf.push(w);
+    if(buf.length>60)buf=buf.slice(-30);
+  }
+  if(cur.players.length||cur.pts!=null)blocks.push(cur);
+  return blocks.filter(b=>b.players.length);
+}
+function mergeGames(blocks){
+  const valid=blocks.filter(b=>b.pts!=null);
+  if(valid.length<2)return 0;
+  const idx=[];
+  Object.values(S.rose).forEach(list=>(list||[]).forEach(p=>{if(p.t)idx.push({k:norm(p.n),t:String(p.t).trim().toUpperCase()})}));
+  const identify=block=>{
+    const counts={};
+    block.players.forEach(name=>{
+      const k=norm(name);
+      const hit=idx.find(x=>x.k===k);
+      if(hit)counts[hit.t]=(counts[hit.t]||0)+1;
+    });
+    let best=null,bestN=0;
+    Object.entries(counts).forEach(([tm,n])=>{if(n>bestN){bestN=n;best=tm}});
+    return bestN>0?best:null;
+  };
+  let games=0;
+  S.gameResults=S.gameResults||{};
+  for(let i=0;i+1<valid.length;i+=2){
+    const a=valid[i],b=valid[i+1];
+    const ta=identify(a),tb=identify(b);
+    if(!ta||!tb||ta===tb)continue;
+    S.gameResults[ta]={pts:a.pts,opp:b.pts,oppTeam:tb};
+    S.gameResults[tb]={pts:b.pts,opp:a.pts,oppTeam:ta};
+    games++;
+  }
+  return games;
+}
+function marginBonus(win,margin){
+  const bands=win?[[1,5,5],[6,10,8],[11,19,15],[20,29,20],[30,Infinity,30]]:[[1,5,-3],[6,10,-5],[11,19,-10],[20,29,-15],[30,Infinity,-20]];
+  const b=bands.find(([lo,hi])=>margin>=lo&&margin<=hi);
+  return b?b[2]:0;
+}
+function coachBonusFor(own,opp){
+  if(own==null||opp==null)return null;
+  const win=own>opp;
+  const margin=Math.abs(own-opp);
+  let total=marginBonus(win,margin);
+  total+=own>=100?3:-5;
+  total+=opp<100?7:-3;
+  return total;
+}
+function abbrOf(name,teamName){
+  const list=S.rose[teamName]||[];
+  const k=norm(name);
+  const hit=list.find(p=>norm(p.n)===k);
+  return hit&&hit.t?String(hit.t).trim().toUpperCase():null;
+}
+function applyAutoCoach(){
+  S.teams.forEach(t=>{
+    const abbr=abbrOf(t.coach,t.name);
+    if(!abbr)return;
+    const res=(S.gameResults||{})[abbr];
+    if(!res)return;
+    const v=coachBonusFor(res.pts,res.opp);
+    if(v!=null)t.coachPts=v;
+  });
+}
+
+/* ---------- svincolati: statistiche, valore e schermata ---------- */
+const FA_ROLES={C:'CENTRI',A:'ALI',G:'GUARDIE'};
+const FA_ROLE_LABEL={CENTRI:'Centro',ALI:'Ala',GUARDIE:'Guardia'};
+// stesso giocatore scritto in due modi (listone Dunkest e Basketball Reference)
+const FA_ALIAS={nicolasclaxton:'nicclaxton',gregoryjackson:'ggjackson',carltoncarrington:'bubcarrington',nahshonhyland:'boneshyland',tobiaslawal:'tobilawal',ronaldholland:'ronholland'};
+function faKey(name){const k=norm(String(name).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,''));return FA_ALIAS[k]||k}
+function faState(s){
+  const f=s.fa&&typeof s.fa==='object'?s.fa:(s.fa={});
+  f.tot=f.tot||{};f.cur=f.cur||{};f.roles=f.roles||{};f.names=f.names||{};f.teams=f.teams||{};f.seen=f.seen||{};
+  return f;
+}
+function faHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
+function r2(x){return Math.round(x*100)/100}
+function boxDate(s){
+  s=String(s||'');
+  let m=s.match(/(20\d\d)-(\d\d)-(\d\d)/);if(m)return m[0];
+  m=s.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)\b/i);
+  if(!m)return'';
+  const mese='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].toLowerCase())/3+1;
+  return m[3]+'-'+String(mese).padStart(2,'0')+'-'+m[2].padStart(2,'0');
+}
+let faBaseKeys=null;
+function faBaseMap(){return faBaseKeys||(faBaseKeys=new Map(FA_BASE.map(r=>[faKey(r[0]),r])))}
+// ogni riga di boxscore importata aggiorna partite e media di quel giocatore
+function faTrack(list,date){
+  if(date&&date<=FA_CUTOFF)return; // partita già compresa nei dati di partenza
+  const f=faState(S),visti=new Set();
+  list.forEach(p=>{
+    if(p.dnp)return;
+    const k=faKey(p.n);if(!k||visti.has(k))return; // in una stessa pagina o file un giocatore ha una sola partita
+    visti.add(k);
+    const h=faHash([p.mp,p.pts,p.reb,p.ast,p.stl,p.blk,p.tov,p.pf].join(','));
+    if(f.undo&&f.undo[k]&&f.undo[k][h]!==undefined)return; // giornata appena chiusa ricaricata
+    (f.cur[k]||(f.cur[k]={}))[h]=r2(scoreLine(p).base);
+    if(!faBaseMap().has(k))f.names[k]=p.n;
+  });
+}
+function faSnapshot(){const f=faState(S);f.boxUndo=clone(f.cur)}
+function faRestore(){const f=faState(S);if(f.boxUndo){f.cur=f.boxUndo;delete f.boxUndo}}
+function faSum(o){return Object.values(o).reduce((a,b)=>a+b,0)}
+function faClose(){
+  const f=faState(S);
+  for(const k in f.cur){const t=f.tot[k]||[0,0];f.tot[k]=[t[0]+Object.keys(f.cur[k]).length,r2(t[1]+faSum(f.cur[k]))]}
+  f.undo=f.cur;f.cur={};delete f.boxUndo;
+}
+function faReopen(){
+  const f=faState(S),u=f.undo;if(!u)return;
+  for(const k in u){
+    const t=f.tot[k];
+    if(t){const g=t[0]-Object.keys(u[k]).length;if(g>0)f.tot[k]=[g,r2(t[1]-faSum(u[k]))];else delete f.tot[k]}
+    f.cur[k]=Object.assign({},u[k],f.cur[k]);
+  }
+  delete f.undo;delete f.boxUndo;
+}
+/* ---------- dati NBA della notte e cambi di squadra ---------- */
+// li scrive nel database l'attività programmata di ogni mattina (league/nba1.., league/mosse)
+let NBA_LIVE=new Map(),NBA_MOVES=new Map();
+const NBA_NICK={hawks:'ATL',celtics:'BOS',nets:'BRK',hornets:'CHA',bulls:'CHI',cavaliers:'CLE',mavericks:'DAL',nuggets:'DEN',pistons:'DET',warriors:'GSW',rockets:'HOU',pacers:'IND',clippers:'LAC',lakers:'LAL',grizzlies:'MEM',heat:'MIA',bucks:'MIL',timberwolves:'MIN',pelicans:'NOP',knicks:'NYK',thunder:'OKC',magic:'ORL','76ers':'PHI',sixers:'PHI',suns:'PHX',blazers:'POR',trailblazers:'POR',kings:'SAC',spurs:'SAS',raptors:'TOR',jazz:'UTA',wizards:'WAS'};
+const NBA_CODES=new Set(Object.values(NBA_NICK));
+function nbaCode(x){
+  x=String(x||'').trim();if(x==='-')return'-';
+  const u=x.toUpperCase(),c={BKN:'BRK',CHO:'CHA',PHO:'PHX'}[u]||u;
+  return NBA_CODES.has(c)?c:NBA_NICK[x.toLowerCase().split(/\s+/).pop()]||'';
+}
+function faPge(l,k){if(l<=0)return 0;let t=Math.exp(-l),s=t;for(let i=1;i<k;i++){t*=l/i;s+=t}return Math.max(0,1-s)}
+// media fantapunti dai totali di stagione, stesso calcolo dei dati di partenza (doppie doppie e falli stimati)
+function faSeasonAvg(s){
+  const m=k=>s[k]/s.g,pts=m('pts'),trb=m('trb'),ast=m('ast'),stl=m('stl'),blk=m('blk'),pf=m('pf');
+  let d=[1];
+  [faPge(pts,10),faPge(trb,10),faPge(ast,10),faPge(stl,8),faPge(blk,8)].forEach(q=>{
+    const n=new Array(d.length+1).fill(0);d.forEach((v,i)=>{n[i]+=v*(1-q);n[i+1]+=v*q});d=n});
+  return trb*1.2+ast*1.5+stl*2+blk*2-m('tov')-pf*.5+pts+5*d[2]+10*d[3]+50*(d[4]+d[5])-5*faPge(pf,6);
+}
+// una riga di statistiche: le 21 colonne nell'ordine della tabella
+// Rk|Giocatore|Età|Squadra|Ruolo|G|GS|MP|FG|FGA|3P|FT|ORB|DRB|TRB|AST|STL|BLK|TOV|PF|PTS
+// oppure le 16 della prima lettura: Rk|Giocatore|Squadra|PTS|G|FG|3P|FT|ORB|DRB|TRB|AST|STL|BLK|TOV|PF
+function nbaRow(line){
+  const a=line.split('|').map(x=>x.trim()),lunga=a.length===21;
+  if(!lunga&&a.length!==16)return null;
+  if((lunga?[a[2],...a.slice(5)]:a.slice(3)).some(x=>!/^\d+$/.test(x)))return null;
+  let g,gs=0,mp=0,fg,fga=999999,tp,ft,orb,drb,trb,ast,stl,blk,tov,pf,pts;
+  if(lunga)[g,gs,mp,fg,fga,tp,ft,orb,drb,trb,ast,stl,blk,tov,pf,pts]=a.slice(5).map(Number);
+  else[pts,g,fg,tp,ft,orb,drb,trb,ast,stl,blk,tov,pf]=a.slice(3).map(Number);
+  if(g<1||g>82||gs>g||mp>g*55||fg>fga||tp>fg||pts!==2*fg+tp+ft||trb!==orb+drb)return null;
+  return{n:a[1],sq:a[lunga?3:2],st:{g,pts,trb,ast,stl,blk,tov,pf}};
+}
+// le righe che non tornano si scartano
+function nbaParse(docs){
+  const letture=new Map(); // ora di lettura -> giocatori (le righe di uno stesso giocatore possono stare in due blocchi)
+  docs.forEach(d=>{
+    if(!d||typeof d.rows!=='string')return;
+    const at=Date.parse(d.at)||0;
+    let per=letture.get(at);if(!per)letture.set(at,per=new Map());
+    d.rows.split('\n').forEach(line=>{
+      const r=nbaRow(line),k=r&&faKey(r.n);if(!k)return;
+      const e=per.get(k)||{n:r.n,tot:null,sq:[]},st=r.st;per.set(k,e);
+      if(/^(\dTM|TOT)$/i.test(r.sq)){e.tot=st;return}
+      const t=nbaCode(r.sq);if(!t||t==='-')return;
+      const gia=e.sq.find(x=>x[0]===t);if(gia)gia[1]=st;else e.sq.push([t,st]);
+    });
+  });
+  const best=new Map();
+  [...letture].sort((a,b)=>a[0]-b[0]).forEach(([at,per])=>{ // la più recente sovrascrive
+    const fino=at?new Date(at-32*36e5).toISOString().slice(0,10):''; // ultima notte NBA compresa
+    const giorni=Math.max(0,Math.round((Date.parse(fino||FA_CUTOFF)-Date.parse(FA_CUTOFF))/864e5));
+    per.forEach((e,k)=>{
+      if(!e.sq.length)return;
+      // chi ha cambiato squadra: totale di stagione, o la somma delle squadre se il totale manca
+      const st=e.tot||e.sq.map(x=>x[1]).reduce((a,b)=>{const o={};for(const f in a)o[f]=a[f]+b[f];return o});
+      const t=e.sq[e.sq.length-1][0];
+      // partite impossibili (meno di quelle di partenza, o più di quante se ne giochino da allora): letto male, si ignora
+      const b=faBaseMap().get(k),bg=b?b[3]:0;
+      if(st.g<bg||st.g>bg+Math.min(giorni,Math.ceil(giorni*2/3)+1)||e.sq.some(x=>x[1].g>st.g))return;
+      best.set(k,{n:e.n,g:st.g,avg:faSeasonAvg(st),t,fino,prima:new Set(e.sq.map(x=>x[0]).filter(x=>x!==t)),sq:e.sq.map(x=>[x[0],x[1].g])});
+    });
+  });
+  return best;
+}
+// mercato NBA: righe AAAA-MM-GG|Giocatore|Squadra ('-' = tagliato)
+function nbaParseMoves(d){
+  const m=new Map();
+  String(d&&d.rows||'').split('\n').forEach(line=>{
+    const [dt,n,tm]=line.split('|').map(x=>x.trim()),t=nbaCode(tm);
+    if(!/^20\d\d-\d\d-\d\d$/.test(dt)||dt<=FA_CUTOFF||!n||!t)return;
+    const k=faKey(n),old=m.get(k);
+    if(!old||dt>old[1]||(dt===old[1]&&t!=='-'))m.set(k,[t,dt]);
+  });
+  return m;
+}
+// squadra NBA di oggi: l'ultima notizia datata (boxscore o mercato), poi le statistiche se ha giocato, poi quella di partenza.
+// In rosa il tagliato resta all'ultima squadra (regola della lega), quindi lì il '-' non conta.
+function faTeam(k,base,baseG,inRosa){
+  const rec=NBA_LIVE.get(k);
+  let ev=null;
+  [NBA_MOVES.get(k),faState(S).teams[k]].forEach(c=>{
+    if(!c||(inRosa&&c[0]==='-'))return;
+    if(rec&&c[1]<=rec.fino&&rec.prima.has(c[0]))return; // squadra di prima, notizia superata
+    if(!ev||c[1]>=ev[1])ev=c;
+  });
+  if(ev)return ev[0];
+  // dalle sole statistiche si cambia squadra solo se risulta aver giocato anche per quella di prima (o non ne aveva)
+  return rec&&rec.g>baseG&&(!base||base==='-'||rec.t===base||rec.prima.has(base))?rec.t:base;
+}
+function faRosaPlayers(){
+  const m=new Map();
+  Object.values(S.rose).forEach(l=>(l||[]).forEach(p=>{if(p.s!=='COACH'&&p.n)m.set(faKey(p.n),p)}));
+  return m;
+}
+// porta nelle rose la squadra NBA nuova (una volta per cambio: una correzione a mano resta)
+function faSyncRose(){
+  const f=faState(S),base=faBaseMap(),cambi=[];
+  faRosaPlayers().forEach((p,k)=>{
+    const b=base.get(k),bt=b&&b[1]!=='-'?b[1]:'';
+    const t=faTeam(k,bt,b?b[3]:0,true),visto=f.seen[k]??bt;
+    if(!t||t===visto)return;
+    f.seen[k]=t;
+    if(p.t!==t){cambi.push(p.n+' → '+t);p.t=t}
+  });
+  return cambi;
+}
+// cambio squadra dai boxscore: ogni blocco è una squadra sola, chi risulta di un'altra l'ha cambiata
+function faBoxTeams(text,date){
+  if(date&&date<=FA_CUTOFF)return[];
+  const f=faState(S),base=faBaseMap(),rosa=faRosaPlayers(),cambi=[];
+  const ora=k=>{const p=rosa.get(k);if(p&&p.t)return String(p.t).trim().toUpperCase();const b=base.get(k);return faTeam(k,b?b[1]:'',b?b[3]:0)};
+  parseGames(text).forEach(bl=>{
+    if(bl.pts==null)return;
+    const conta={};let noti=0;
+    bl.players.forEach(n=>{const t=ora(faKey(n));if(t&&t!=='-'){conta[t]=(conta[t]||0)+1;noti++}});
+    const [sq,quanti]=Object.entries(conta).sort((a,b)=>b[1]-a[1])[0]||[];
+    if(!sq||quanti<5||quanti<noti*.6)return;
+    bl.players.forEach(n=>{
+      const k=faKey(n),t=ora(k),rec=NBA_LIVE.get(k),p=rosa.get(k);
+      if(!k||t===sq)return;
+      if(rec&&rec.prima.has(sq)&&(!date||date<=rec.fino))return; // boxscore vecchio
+      if(!date&&t==='-')return;
+      const d=date||new Date().toISOString().slice(0,10);
+      if(f.teams[k]&&f.teams[k][1]>d)return;
+      f.teams[k]=[sq,d];
+      if(faTeam(k,sq,0,!!p)!==sq)return; // c'è una notizia più recente
+      if(p){p.t=sq;f.seen[k]=sq}
+      if(t)cambi.push(n+' → '+sq);
+    });
+  });
+  return cambi;
+}
+function nbaApply(){
+  const cambi=faSyncRose();
+  if(cambi.length&&AUTH.isOwner){save();toast('Cambio squadra: '+cambi.join(', '))}
+  if(cambi.length||ui.tab==='svincolati')render();
+}
+async function faExport(){
+  const testo=x=>'"'+String(x).replace(/"/g,'""')+'"';
+  const righe=faList().map(e=>[testo(e.n),e.t,e.r?FA_ROLE_LABEL[e.r]:'',e.g,e.giocate,e.g?e.avg.toFixed(1).replace('.',','):'',e.val].join(';'));
+  const data='\ufeffGiocatore;Squadra;Ruolo;Gare giocate;Gare squadra;Media;Valore\r\n'+righe.join('\r\n')+'\r\n';
+  const filename='svincolati-'+new Date().toISOString().slice(0,10)+'.csv';
+  try{
+    const d=window.claude&&await window.claude.use('downloads');
+    if(d){await d.save({filename,data});return}
+  }catch(e){if(e&&e.code==='declined')return}
+  toast('Download non riuscito: riprova dalla pagina aperta nel browser');
+}
+// tutti i giocatori NBA con valore, poi si tolgono quelli in rosa
+function faList(){
+  const f=faState(S),m=new Map();
+  faBaseMap().forEach(([n,t,r,g,avg],k)=>m.set(k,{k,n,t:'',bt:t,bg:g,base:FA_ROLES[r]||'',g,sum:avg*g}));
+  const nuovo=(k,n)=>{let e=m.get(k);if(!e){e={k,n,t:'',bt:'',bg:0,base:'',g:0,sum:0};m.set(k,e)}return e};
+  const add=(k,g,sum)=>{const e=nuovo(k,f.names[k]||k);e.g+=g;e.sum+=sum;e.nuove=(e.nuove||0)+g};
+  for(const k in f.tot)add(k,f.tot[k][0],f.tot[k][1]);
+  for(const k in f.cur)add(k,Object.keys(f.cur[k]).length,faSum(f.cur[k]));
+  // statistiche della notte: contano se ha giocato dopo i dati di partenza (e almeno quanto dicono i boxscore)
+  NBA_LIVE.forEach((rec,k)=>{const e=nuovo(k,rec.n);if(rec.g>=e.g){e.live=true;if(rec.g>e.bg){e.g=rec.g;e.sum=rec.avg*rec.g}}});
+  const all=[...m.values()];
+  all.forEach(e=>{e.t=faTeam(e.k,e.bt,e.bg)});
+  // partite giocate da ogni squadra NBA = il suo giocatore piu' presente
+  const notte={},prima={},dopo={};
+  NBA_LIVE.forEach(rec=>rec.sq.forEach(([t,g])=>{notte[t]=Math.max(notte[t]||0,g)}));
+  all.forEach(e=>{if(!e.live&&e.t&&e.t!=='-'){prima[e.t]=Math.max(prima[e.t]||0,e.g-(e.nuove||0));dopo[e.t]=Math.max(dopo[e.t]||0,e.nuove||0)}});
+  const partite=t=>Math.max(notte[t]||0,(prima[t]||0)+(dopo[t]||0));
+  const tutte=Object.keys({...notte,...prima}).reduce((a,t)=>Math.max(a,partite(t)),1);
+  // VALORE = fantapunti veri a partita della squadra: media x quota di partite giocate (minimo 1)
+  all.forEach(e=>{
+    e.avg=e.g?e.sum/e.g:0;
+    e.giocate=Math.max(e.g,partite(e.t)||tutte);
+    e.score=Math.max(0,e.avg)*e.g/e.giocate;
+    e.val=Math.max(1,Math.round(e.score));
+    e.r=f.roles[e.k]!==undefined?f.roles[e.k]:e.base;
+  });
+  const inRosa=faRosaPlayers();
+  return all.filter(e=>!inRosa.has(e.k)&&e.t!=='-').sort((a,b)=>b.score-a.score||b.avg-a.avg||a.n.localeCompare(b.n));
+}
+function faFiltered(all){
+  const q=norm(ui.faFilter||''),r=ui.faRole||'';
+  return all.filter(e=>(!q||norm(e.n).includes(q)||norm(e.t).includes(q))&&(!r||(r==='none'?!e.r:e.r===r)));
+}
+function faRowsHtml(list){
+  if(!list.length)return'<p class="sub">Nessun giocatore trovato.</p>';
+  const opts=[['','Ruolo?'],['CENTRI','Centro'],['ALI','Ala'],['GUARDIE','Guardia']];
+  return'<div class="list">'+list.map(e=>{
+    const ruolo=AUTH.isOwner
+      ?`<select class="${e.r?'':'todo'}" data-fapos="${esc(e.k)}" aria-label="Ruolo di ${esc(e.n)}">${opts.map(([v,l])=>`<option value="${v}"${v===e.r?' selected':''}>${l}</option>`).join('')}</select>`
+      :`<span class="badge${e.r?'':' b'}">${e.r?FA_ROLE_LABEL[e.r]:'Ruolo da assegnare'}</span>`;
+    return`<div class="li fa">${teamBadge(e.t)}<div style="min-width:0"><div class="nm">${esc(e.n)}</div><div class="fa-meta det">${ruolo}<span>${e.g}/${e.giocate} gare · media ${e.g?e.avg.toFixed(1).replace('.',','):'—'}</span></div></div><div class="fa-val"><div class="num">${e.val}</div><div class="det">valore</div></div></div>`;
+  }).join('')+'</div>';
+}
+function viewSvincolati(){
+  const all=faList(),senza=all.filter(e=>!e.r).length;
+  const chips=[['','Tutti'],['CENTRI','Centri'],['ALI','Ali'],['GUARDIE','Guardie'],['none',`Senza ruolo (${senza})`]];
+  const fino=[...NBA_LIVE.values()].reduce((a,r)=>r.fino>a?r.fino:a,'')||FA_CUTOFF;
+  return`<section class="card"><div class="row"><h2 class="grow">Svincolati (${all.length})</h2><button id="faDl">Scarica lista</button></div>
+    <p class="sub">Giocatori NBA che non sono in nessuna rosa. Valore = fantapunti veri a partita: media con il nostro punteggio × quota di partite della sua squadra in cui ha giocato (media 20 giocandone metà = 10), minimo 1. Si aggiorna da solo ogni mattina e a ogni boxscore caricato. Partite contate fino al ${fino.slice(8,10)}/${fino.slice(5,7)}.</p>
+    <input id="faFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca tra gli svincolati" value="${esc(ui.faFilter||'')}" style="margin-bottom:8px">
+    <div class="chips fa-chips">${chips.map(([v,l])=>`<button class="chip" data-farole="${v}" aria-pressed="${(ui.faRole||'')===v}">${l}</button>`).join('')}</div>
+    <div id="faList">${faRowsHtml(faFiltered(all))}</div>
+  </section>`;
+}
+
+/* ---------- viste ---------- */
+const TABS=[['giornata','Giornata'],['calendario','Calendario'],['squadre','Squadre'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
+function renderNav(){
+  const tabs=(AUTH.ready&&!AUTH.isOwner)?TABS.filter(([k])=>k!=='altro'&&k!=='scambi'):TABS;
+  $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
+  $('#gday').textContent='Giornata '+S.giornata;
+}
+function nPlayers(){const a=S.box.length,d=S.box.filter(p=>p.dnp).length;return{a,d,played:a-d}}
+
+function viewGiornata(){
+  const res=dayResults().sort((a,b)=>b.total-a.total);
+  const n=nPlayers();
+  const miss=[];
+  S.teams.forEach(t=>{[...t.starters,...t.bench].forEach(nm=>{if(calcPlayer(nm).status==='missing')miss.push(nm+' ('+t.name+')')})});
+  const status=n.a?`${n.played} giocatori con minuti, ${n.d} non scesi in campo.`:'Nessun boxscore caricato.';
+  return `
+  <section class="card">
+    <h2>Boxscore</h2>
+    <p class="sub">Apri la partita su Basketball Reference, seleziona tutto il testo della pagina e copialo, poi incollalo qui: viene letto e aggiunto subito, senza premere nulla. Va bene anche il CSV o solo la tabella. Ripeti per ogni partita.</p>
+    <textarea id="paste" placeholder="Incolla qui una partita…" aria-label="Boxscore da incollare">${esc(ui.paste)}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="grow" id="addBox">Aggiungi testo scritto</button>
+      <button id="clearBox" class="danger">Svuota</button>
+    </div>
+    <div class="row" style="margin-top:8px"><label class="fbtn grow" for="csvFile">Oppure carica uno o più file CSV</label><input id="csvFile" type="file" accept=".csv,.txt,text/csv,text/plain" multiple hidden></div>
+    <div class="status">${esc(ui.msg||status)}</div>
+    ${miss.length&&n.a?`<div class="warnbox"><b>Non trovati nel boxscore (${miss.length}):</b> ${esc(miss.join(', '))}.<br>Valgono 0 punti: la squadra non ha giocato oppure il nome è scritto in modo diverso.</div>`:''}
+    ${S.boxUndo?`<div style="margin-top:10px"><button id="undoBox" class="ghost">Annulla ultima modifica al boxscore</button></div>`:''}
+  </section>
+  <section class="card">
+    <h2>Punti allenatori</h2>
+    <p class="sub">Calcolati in automatico dal risultato della partita NBA dell'allenatore, quando è nel boxscore caricato. Puoi comunque correggerli a mano.</p>
+    ${S.teams.map((t,i)=>`<div class="coachin"><label for="cp${i}"><b>${esc(t.name)}</b> <span class="det">${esc(t.coach)}</span></label><input id="cp${i}" type="number" inputmode="decimal" step="any" data-coach="${i}" value="${t.coachPts===''||t.coachPts==null?'':t.coachPts}" placeholder="0"></div>`).join('')}
+  </section>
+  <section class="card">
+    <h2>Risultato di giornata</h2>
+    <p class="sub">Punti fantasy e punti classifica che verranno assegnati.</p>
+    <div class="list">${res.map(r=>`<div class="li" data-open="${S.teams.findIndex(t=>t.name===r.name)}" style="cursor:pointer">
+      <div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div>
+      <div><div class="pts num">${fmt(r.total)}</div><div class="lp">+${r.lp} class.</div></div></div>`).join('')}</div>
+  </section>
+  <section class="card">
+    <h2>Immagini</h2>
+    <p class="sub">Voti di tutte le squadre e classifiche, pronti da condividere.</p>
+    <div class="row"><button id="exVoti" class="grow">Voti di giornata</button><button id="exClass" class="grow">Classifiche</button></div>
+  </section>
+  <section class="card">
+    <h2>Chiudi giornata</h2>
+    <p class="sub">Aggiunge i punti classifica ai totali, passa alla giornata ${S.giornata+1} e svuota boxscore e punti allenatori. Si può annullare.</p>
+    ${ui.confirm?`<div class="row"><button class="primary grow" id="closeYes">Conferma chiusura giornata ${S.giornata}</button><button id="closeNo">Annulla</button></div>`
+      :`<button class="primary" id="closeBtn" ${n.a?'':'disabled'}>Chiudi giornata ${S.giornata}</button>`}
+    ${S.undo?`<div style="margin-top:10px"><button id="undoBtn" class="ghost">Annulla ultima chiusura (giornata ${S.undo.giornata})</button></div>`:''}
+  </section>`;
+}
+
+function viewCalendario(){
+  const g=S.giornata;
+  const en=calEntry(g);
+  const photos=en.photos||[];
+  const photoHtml=photos.length?`<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">${photos.map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:90px;border-radius:8px;object-fit:cover">`).join('')}</div>`:'';
+  const lockT=(!AUTH.isOwner)?activeLockTurno():null;
+  const lockMsg=lockT?`<div class="warnbox">Le formazioni sono bloccate per tutti tranne l'amministratore: il turno ${lockT.n} è iniziato. Si sbloccano quando pubblica i voti di quel turno.</div>`:'';
+  if(!AUTH.isOwner){
+    // Gli utenti vedono solo l'immagine del calendario: nessun controllo di gestione per loro.
+    const histPhotos=Object.keys(S.calendar||{}).map(Number).filter(n=>n!==g&&(S.calendar[n].photos||[]).length).sort((a,b)=>b-a);
+    return `
+    <section class="card">
+      <h2>Calendario · Giornata ${g}</h2>
+      ${photos.length?photoHtml:'<p class="sub">L\'amministratore non ha ancora caricato il calendario di questa giornata.</p>'}
+    </section>
+    ${lockMsg}
+    ${histPhotos.length?`<section class="card"><h2>Giornate precedenti</h2>${histPhotos.map(n=>`<details class="hist"><summary>Giornata ${n}</summary>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${(S.calendar[n].photos||[]).map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:70px;border-radius:8px;object-fit:cover">`).join('')}</div>
+      </details>`).join('')}</section>`:''}`;
+  }
+  const turni=turniOf(g);
+  const now=Date.now();
+  const nextN=(turni.length?Math.max(...turni.map(t=>t.n)):0)+1;
+  const fmtDT=iso=>new Date(iso).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const rowHtml=t=>{
+    const lockedNow=!t.published&&now>=new Date(t.lockAt).getTime();
+    const statusHtml=t.published?'<span class="tag-good">Voti pubblicati</span>'
+      :lockedNow?'<span class="tag-bad">Bloccato — in attesa dei voti</span>'
+      :`<span class="det">Si blocca alle ${fmtDT(t.lockAt)}</span>`;
+    return `<div class="li" style="flex-wrap:wrap;gap:8px">
+      <div class="nm" style="min-width:76px"><b>Turno ${t.n}</b></div>
+      <input type="datetime-local" data-turnoat="${t.n}" value="${isoToRomeInput(t.lockAt)}" aria-label="Orario di blocco turno ${t.n} (ora italiana)" style="min-width:168px">
+      ${statusHtml}
+      <div class="row" style="gap:6px;margin-left:auto">
+        <button data-pubturno="${t.n}" class="${t.published?'ghost':''}" style="min-height:30px;padding:4px 10px">${t.published?'Annulla pubblicazione':'Pubblica voti'}</button>
+        <button data-delturno="${t.n}" class="danger ghost" style="min-height:30px;padding:4px 10px" aria-label="Elimina turno ${t.n}">Elimina</button>
+      </div>
+    </div>`;
+  };
+  const histGiornate=Object.keys(S.calendar||{}).map(Number).filter(n=>n!==g&&turniOf(n).length).sort((a,b)=>b-a);
+  return `
+  <section class="card">
+    <h2>Calendario · Giornata ${g}</h2>
+    <p class="sub">Carica una foto del calendario dei turni: leggo in automatico l'orario della prima partita di ogni turno (che diventa il momento in cui le formazioni si bloccano fino alla pubblicazione dei voti di quel turno) e contro chi gioca ogni squadra. Puoi sempre correggere gli orari a mano qui sotto.</p>
+    <div class="row" style="margin-top:8px"><label class="fbtn grow" for="calPhoto">${ui.calBusy?'Carico la foto…':'Carica foto del calendario'}</label><input id="calPhoto" type="file" accept="image/*" hidden ${ui.calBusy?'disabled':''}></div>
+    ${ui.calMsg?`<div class="status">${esc(ui.calMsg)}</div>`:''}
+    ${photoHtml}
+  </section>
+  ${lockMsg}
+  <section class="card">
+    <h2>Turni della giornata ${g}</h2>
+    ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: carica una foto del calendario oppure aggiungine uno a mano qui sotto.</p>'}
+    <div class="row" style="margin-top:10px;align-items:center;gap:8px;flex-wrap:wrap">
+      <input type="number" id="newTurnoN" value="${nextN}" min="1" style="width:76px" aria-label="Numero turno">
+      <input type="datetime-local" id="newTurnoAt" style="min-width:168px" aria-label="Orario di blocco (ora italiana)">
+      <button id="addTurno" class="grow">Aggiungi / aggiorna turno</button>
+    </div>
+  </section>
+  ${histGiornate.length?`<section class="card"><h2>Giornate precedenti</h2>${histGiornate.map(n=>{
+      const t2=turniOf(n),e2=S.calendar[n]||{};
+      return `<details class="hist"><summary>Giornata ${n} · ${t2.length} turni</summary>
+        <div class="list">${t2.map(t=>`<div class="li"><div class="nm">Turno ${t.n}</div><div class="det">${fmtDT(t.lockAt)}${t.published?' · voti pubblicati':''}</div></div>`).join('')}</div>
+        ${(e2.photos||[]).length?`<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${e2.photos.map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:70px;border-radius:8px;object-fit:cover">`).join('')}</div>`:''}
+      </details>`;
+    }).join('')}</section>`:''}`;
+}
+
+const POS=[
+  {role:['CENTRI'],label:'Centro'},
+  {role:['ALI'],label:'Ala'},
+  {role:['ALI'],label:'Ala'},
+  {role:['GUARDIE'],label:'Guardia'},
+  {role:['GUARDIE'],label:'Guardia'},
+  {role:['CENTRI','ALI','GUARDIE'],label:'Sesto uomo'}
+];
+function slotLabel(r){return r.kind==='cap'?'<span class="badge c">C ×2</span>':r.kind==='tit'?'<span class="badge">T</span>':r.kind==='coach'?'<span class="badge b">ALL</span>':'<span class="badge b">R ×½</span>'}
+function detailLine(r){
+  const c=r.c;
+  if(r.kind==='coach')return 'Punti inseriti a mano';
+  if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
+  if(c.status==='missing')return '<span class="tag-bad">Non trovato nel boxscore</span>';
+  const p=c.p;
+  let s=`${p.pts} pt · ${p.reb} rb · ${p.ast} as · ${p.stl} st · ${p.blk} bl · ${p.tov} pp · ${p.pf} f`;
+  if(c.foul)s+=' · <span class="tag-bad">6 falli −5</span>';
+  if(c.bonus)s+=` · <span class="tag-good">${c.T>=4?'bonus':c.T===3?'tripla doppia':'doppia doppia'} +${c.bonus}</span>`;
+  return s;
+}
+function viewSquadre(){
+  const t=S.teams[ui.team];const ct=calcTeam(t);
+  const roster=(S.rose[t.name]||[]);
+  const mine=canEditTeam(ui.team);
+  const lockT=(!AUTH.isOwner)?activeLockTurno():null;
+  const canEdit=mine&&!lockT;
+  const en=calEntry(S.giornata);
+  // Dall'inizio del turno 1 della giornata la rosa schierabile (titolari+sesto+panchina) si
+  // congela: per chi non è amministratore si può solo riordinare tra i giocatori già scelti,
+  // mai pescarne uno nuovo dal resto del roster. Vale per tutta la giornata, anche dopo che
+  // l'amministratore pubblica i voti di un turno (cosa che sblocca solo l'ORDINE tra questi).
+  const frozen=(!AUTH.isOwner&&en.frozen&&en.frozen[ui.team])?en.frozen[ui.team]:null;
+  const frozenPool=frozen?new Set(frozen.pool.map(norm)):null;
+  const coachLocked=!AUTH.isOwner&&!!en.frozen;
+  const chips=`<div class="chips" role="group" aria-label="Squadra">${S.teams.map((x,i)=>`<button class="chip" data-team="${i}" aria-pressed="${i===ui.team}">${esc(x.name)}</button>`).join('')}</div>`;
+  const opts=(cur,secs,restrict,guard)=>{
+    let list=roster.filter(x=>secs.includes(x.s)).slice().sort(byName);
+    if(restrict)list=list.filter(x=>norm(x.n)===norm(cur)||!hasPlayed(x.n));
+    if(guard)list=list.filter(x=>norm(x.n)===norm(cur)||guard(x.n));
+    if(frozenPool&&!secs.includes('COACH'))list=list.filter(x=>norm(x.n)===norm(cur)||frozenPool.has(norm(x.n)));
+    const names=list.map(x=>x.n);
+    const has=names.some(n=>norm(n)===norm(cur));
+    const curP=roster.find(x=>norm(x.n)===norm(cur));
+    return (has?'':`<option selected value="${esc(cur)}">${esc(cur)}${curP&&curP.t?' · '+esc(curP.t.trim())+esc(matchupText(curP.t)):''}</option>`)+list.map(x=>`<option value="${esc(x.n)}" ${norm(x.n)===norm(cur)?'selected':''}>${esc(x.n)}${x.t?' · '+esc(x.t.trim()):''}${esc(matchupText(x.t))}${hasPlayed(x.n)?' · ha già giocato':''}</option>`).join('');
+  };
+  const rosterOf=name=>roster.find(x=>norm(x.n)===norm(name));
+  // Panchina: il sesto uomo è a tutti gli effetti una riserva (non può fare il capitano, ma
+  // conta per il vincolo di ruolo). Tra sesto uomo + panchina insieme deve sempre restare
+  // almeno un centro, un'ala e una guardia (così si può sempre sostituire un titolare
+  // indisponibile con un compagno di ruolo).
+  const BENCH_ROLES=['CENTRI','ALI','GUARDIE'];
+  // nelle tendine compaiono solo gli spostamenti ammessi (vedi lineupMove)
+  const ammesso=(campo,i)=>nome=>{const n=lineupMove(t,campo,i,nome,!AUTH.isOwner);return!!n&&lineupChanges(t,n)};
+  const starterRows=ct.rows.filter(r=>r.kind==='cap'||r.kind==='tit');
+  // Quintetto in formato "campo": centro in alto, due ali e due guardie sotto — come nello
+  // schema di riferimento — più il sesto uomo (libero) e la panchina mostrati come riquadri a parte.
+  const pcard=(r,i,extraCls)=>{
+    const pos=POS[i];
+    const sel=(ui.edit&&canEdit)?`<select data-slot="starters:${i}" aria-label="${esc(pos.label)} ${i+1}">${opts(r.name,pos.role,false,ammesso('starters',i))}</select>`:'';
+    const played=hasPlayed(r.name);
+    const isCap=(t.captain??0)===i;
+    const canCaptain=i<5; // il sesto uomo non può essere capitano
+    const capDisabled=played&&!isCap;
+    const capTitle=capDisabled?' title="Ha già giocato: non può essere scelto come capitano adesso"':'';
+    const capInput=(ui.edit&&canEdit&&canCaptain)?`<label class="caplabel"${capTitle}><input type="radio" name="captainSel" data-cap="${i}" ${isCap?'checked':''} ${capDisabled?'disabled':''}> Capitano${capDisabled?' (bloccato)':''}</label>`:'';
+    const rp=rosterOf(r.name);
+    return `<div class="pcard ${extraCls||''}">
+      <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num">${fmt(r.val)}</span></div>
+      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${esc(r.name)}${played?' <span class="tag-bad">già giocato</span>':''}</div></div>
+      ${matchupHtml(rp&&rp.t)}
+      <div class="pc-det">${detailLine(r)}</div>
+      ${sel}${capInput}
+    </div>`;
+  };
+  const posClass=['s-c','s-a1','s-a2','s-g1','s-g2'];
+  const courtSvg=`<svg class="court-svg" viewBox="0 0 300 220" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <rect x="2" y="2" width="296" height="216" rx="14" fill="none" stroke="var(--accent)" stroke-opacity=".22" stroke-width="2"/>
+    <rect x="100" y="2" width="100" height="66" fill="none" stroke="var(--accent)" stroke-opacity=".22" stroke-width="2"/>
+    <circle cx="150" cy="68" r="26" fill="none" stroke="var(--accent)" stroke-opacity=".22" stroke-width="2" stroke-dasharray="4 4"/>
+    <path d="M18 2 Q18 150 150 150 Q282 150 282 2" fill="none" stroke="var(--accent)" stroke-opacity=".22" stroke-width="2"/>
+    <circle cx="150" cy="16" r="3" fill="var(--accent)" fill-opacity=".3"/>
+  </svg>`;
+  const courtHtml=`<div class="court">${courtSvg}<div class="court-grid">${starterRows.slice(0,5).map((r,i)=>pcard(r,i,posClass[i])).join('')}</div></div>`;
+  const sixthHtml=pcard(starterRows[5],5,'sixth-card');
+  const coachHtml=ct.rows.filter(r=>r.kind==='coach').map((r,i)=>{
+    const sel=(ui.edit&&canEdit&&!coachLocked)?`<select data-slot="coach:${i}" aria-label="Allenatore">${opts(r.name,['COACH'],false)}</select>`:'';
+    const rp=rosterOf(r.name);
+    return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${esc(r.name)}</div>${matchupHtml(rp&&rp.t)}<div class="det">${detailLine(r)}</div>${sel}</div>
+      <div class="pts num">${fmt(r.val)}</div></div>`;
+  }).join('');
+  const benchCardsHtml=ct.rows.filter(r=>r.kind==='ris').map((r,i)=>{
+    const sel=(ui.edit&&canEdit)?`<select data-slot="bench:${i}" aria-label="Panchina ${i+1}">${opts(r.name,BENCH_ROLES,false,ammesso('bench',i))}</select>`:'';
+    const rp=rosterOf(r.name);
+    const role=roleOf(r.name,t.name);
+    const roleLabel=role==='CENTRI'?'Centro':role==='ALI'?'Ala':role==='GUARDIE'?'Guardia':'';
+    return `<div class="pcard bench-card">
+      <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num">${fmt(r.val)}</span></div>
+      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${esc(r.name)}</div></div>
+      ${matchupHtml(rp&&rp.t)}
+      ${sel}
+    </div>`;
+  }).join('');
+  const body=`<div class="grp eyebrow">Quintetto</div>${courtHtml}
+    <div class="reserves-row">
+      <div class="sixth-box"><div class="grp eyebrow" style="margin-top:0">Sesto uomo</div>${sixthHtml}</div>
+      <div class="bench-box"><div class="grp eyebrow" style="margin-top:0">Panchina</div><div class="bench-grid">${benchCardsHtml}</div></div>
+    </div>
+    <div class="grp eyebrow">Allenatore</div>${coachHtml}`;
+  const quickOpen=ui.lineupMsg?' open':'';
+  const quickHtml=AUTH.isOwner?`<details class="card lineupBox"${quickOpen}>
+    <summary>Formazioni rapide (incolla dal forum)</summary>
+    <p class="sub" style="margin-top:10px">Incolla qui il testo con le formazioni di tutte le squadre (va bene copiato dal forum): riconosco il capitano da (C)/(CAPITANO) e il sesto uomo da (SIXTH)/(6th), e assegno centro/ali/guardie dal ruolo in rosa. La prima volta scrivi anche chi è chi, una riga per utente: NomeUtente è NOMESQUADRA — lo ricordo per le prossime volte.</p>
+    <textarea id="lineupPaste" placeholder="Incolla qui le formazioni…" aria-label="Formazioni da incollare">${esc(ui.lineupPaste||'')}</textarea>
+    <div class="row" style="margin-top:8px"><button class="primary grow" id="applyLineups">Applica a tutte le squadre</button></div>
+    ${ui.lineupMsg?`<div class="status" style="white-space:pre-line">${esc(ui.lineupMsg)}</div>`:''}
+  </details>`:'';
+  const editBtnHtml=canEdit?`<button id="editBtn" class="${ui.edit?'primary':''}">${ui.edit?'Fatto':'Modifica formazione'}</button>`:'';
+  const lockBanner=(mine&&lockT)?`<div class="warnbox">Formazione bloccata: il turno ${lockT.n} è iniziato. Si sblocca quando l'amministratore pubblica i voti di quel turno (sezione Calendario).</div>`:'';
+  const frozenBanner=frozen?`<div class="warnbox">La rosa di questa giornata è congelata dall'inizio del turno 1: puoi solo spostare tra i giocatori già scelti allora (titolari, sesto uomo e panchina), e l'allenatore non può più cambiare per il resto della giornata.</div>`:'';
+  const noMatchupHint=(!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">Nessuna informazione su turni/avversari per questa giornata: ${AUTH.isOwner?'caricala nella scheda Calendario.':"l'amministratore non l'ha ancora caricata nella scheda Calendario."}</p>`:'';
+  return `${quickHtml}${chips}<section class="card">
+    <div class="row"><h2 class="grow" style="font-size:18px">${esc(t.name)}</h2>
+    <button id="exTeam" aria-label="Esporta immagine">Immagine</button>${editBtnHtml}</div>
+    <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
+    ${lockBanner}
+    ${frozenBanner}
+    ${noMatchupHint}
+    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può sempre scendere in panchina o passare tra titolare e sesto uomo, ma non può salire dalla panchina al campo né diventare capitano a giochi fatti.</p>':''}
+    ${body}
+    <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
+  </section>`;
+}
+
+function viewClassifica(){
+  const res=dayResults();const hasDay=S.box.length>0;
+  const L=standingsList();
+  const lpOf=n=>res.find(r=>r.name===n).lp;
+  const hist=(S.history||[]).slice().reverse();
+  const dres=res.slice().sort((x,y)=>y.total-x.total);
+  const dayCard=`<section class="card"><div class="row"><h2 class="grow">Classifica di giornata ${S.giornata}</h2>${hasDay?'<button id="exDay">Immagine</button>':''}</div>
+    <p class="sub">${hasDay?'Punti fantasy e punti classifica assegnati. Si aggiorna con il boxscore caricato.':'Carica un boxscore nella scheda Giornata per vedere la classifica.'}</p>
+    ${hasDay?`<div class="list">${dres.map(r=>`<div class="li" data-open="${S.teams.findIndex(t=>t.name===r.name)}" style="cursor:pointer"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div><div><div class="pts num">${fmt(r.total)}</div><div class="lp">+${r.lp} class.</div></div></div>`).join('')}</div>`:''}
+  </section>`;
+  return dayCard+`<section class="card">
+    <div class="row"><h2 class="grow">Classifica generale</h2><button id="exClass2">Immagine</button><button id="editTot" class="${ui.editTot?'primary':''}">${ui.editTot?'Fatto':'Correggi totali'}</button></div>
+    <p class="sub">Dopo la giornata ${S.giornata-1}.${hasDay?' In verde i punti che porta la giornata '+S.giornata+' se la chiudi ora.':''}</p>
+    <div class="list">${L.map(r=>`<div class="li"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div>
+      <div>${ui.editTot?`<input type="number" inputmode="numeric" style="width:84px" data-tot="${esc(r.name)}" value="${r.pts}" aria-label="Totale ${esc(r.name)}">`:`<div class="pts num">${r.pts}</div>${hasDay?`<div class="lp">+${lpOf(r.name)}</div>`:''}`}</div></div>`).join('')}</div>
+  </section>
+  <section class="card"><h2>Storico giornate</h2>
+    ${hist.length?hist.map(h=>`<details class="hist"><summary>Giornata ${h.giornata} · vince ${esc(h.rows[0].name)} (${fmt(h.rows[0].total)})</summary>
+      <div class="list">${h.rows.map(r=>`<div class="li"><div class="pos">${r.rank}</div><div class="nm">${esc(r.name)}</div><div><div class="pts num" style="font-size:16px">${fmt(r.total)}</div><div class="lp">+${r.lp}</div></div></div>`).join('')}</div></details>`).join('')
+      :'<p class="sub">Le giornate chiuse compariranno qui.</p>'}
+  </section>`;
+}
+
+const SECS=[['COACH','Allenatori','Coach'],['CENTRI','Centri','Centro'],['ALI','Ali','Ala'],['GUARDIE','Guardie','Guardia']];
+
+/* ---------- icona casacca ---------- */
+const TEAM_COLORS={
+  ATL:{bg:'#E03A3E',fg:'#fff'},BOS:{bg:'#007A33',fg:'#fff'},BRK:{bg:'#000000',fg:'#fff'},
+  CHA:{bg:'#1D1160',fg:'#fff'},CHI:{bg:'#CE1141',fg:'#fff'},CLE:{bg:'#860038',fg:'#FDBB30'},
+  DAL:{bg:'#00538C',fg:'#fff'},DEN:{bg:'#0E2240',fg:'#FEC524'},DET:{bg:'#C8102E',fg:'#fff'},
+  GSW:{bg:'#1D428A',fg:'#FFC72C'},HOU:{bg:'#CE1141',fg:'#fff'},IND:{bg:'#002D62',fg:'#FDBB30'},
+  LAC:{bg:'#C8102E',fg:'#fff'},LAL:{bg:'#552583',fg:'#FDB927'},MEM:{bg:'#5D76A9',fg:'#fff'},
+  MIA:{bg:'#98002E',fg:'#fff'},MIL:{bg:'#00471B',fg:'#EEE1C6'},MIN:{bg:'#0C2340',fg:'#236192'},
+  NOP:{bg:'#0C2340',fg:'#C8963E'},NYK:{bg:'#006BB6',fg:'#F58426'},NYL:{bg:'#006BB6',fg:'#F58426'},
+  OKC:{bg:'#007AC1',fg:'#fff'},ORL:{bg:'#0077C0',fg:'#fff'},PHI:{bg:'#006BB6',fg:'#ED174C'},
+  PHX:{bg:'#1D1160',fg:'#E56020'},POR:{bg:'#E03A3E',fg:'#fff'},SAC:{bg:'#5A2D81',fg:'#63727A'},
+  SAS:{bg:'#8A8D8F',fg:'#000'},TOR:{bg:'#CE1141',fg:'#fff'},UTA:{bg:'#002B5C',fg:'#F9A01B'},
+  WAS:{bg:'#002B5C',fg:'#E31837'}
+};
+const TEAM_FULLNAMES={
+  ATL:'Atlanta Hawks',BOS:'Boston Celtics',BRK:'Brooklyn Nets',CHA:'Charlotte Hornets',
+  CHI:'Chicago Bulls',CLE:'Cleveland Cavaliers',DAL:'Dallas Mavericks',DEN:'Denver Nuggets',
+  DET:'Detroit Pistons',GSW:'Golden State Warriors',HOU:'Houston Rockets',IND:'Indiana Pacers',
+  LAC:'LA Clippers',LAL:'Los Angeles Lakers',MEM:'Memphis Grizzlies',MIA:'Miami Heat',
+  MIL:'Milwaukee Bucks',MIN:'Minnesota Timberwolves',NOP:'New Orleans Pelicans',NYK:'New York Knicks',
+  OKC:'Oklahoma City Thunder',ORL:'Orlando Magic',PHI:'Philadelphia 76ers',PHX:'Phoenix Suns',
+  POR:'Portland Trail Blazers',SAC:'Sacramento Kings',SAS:'San Antonio Spurs',TOR:'Toronto Raptors',
+  UTA:'Utah Jazz',WAS:'Washington Wizards'
+};
+/* ---------- mappa nome squadra (come scritto da CBS) -> abbreviazione ---------- */
+const TEAM_NAME_MAP=[
+  [/atlanta/,'ATL'],[/boston/,'BOS'],[/brooklyn/,'BRK'],[/charlotte/,'CHA'],
+  [/chicago/,'CHI'],[/cleveland/,'CLE'],[/dallas/,'DAL'],[/denver/,'DEN'],
+  [/detroit/,'DET'],[/golden/,'GSW'],[/houston/,'HOU'],[/indiana/,'IND'],
+  [/clippers/,'LAC'],[/lakers/,'LAL'],[/memphis/,'MEM'],[/miami/,'MIA'],
+  [/milwaukee/,'MIL'],[/minnesota/,'MIN'],[/new\s*orleans|pelicans/,'NOP'],
+  [/new\s*york|knicks/,'NYK'],[/oklahoma|thunder/,'OKC'],[/orlando/,'ORL'],
+  [/philadelphia|76ers|sixers/,'PHI'],[/phoenix/,'PHX'],[/portland/,'POR'],
+  [/sacramento/,'SAC'],[/san\s*antonio|spurs/,'SAS'],[/toronto/,'TOR'],
+  [/utah|jazz/,'UTA'],[/washington|wizards/,'WAS']
+];
+function teamAbbrFromName(name){
+  const n=(name||'').toLowerCase().replace(/[.]/g,'');
+  for(const[re,code]of TEAM_NAME_MAP)if(re.test(n))return code;
+  return null;
+}
+function teamBadge(code){
+  const c=TEAM_COLORS[code]||{bg:'#8a8f9c',fg:'#fff'};
+  return `<span class="tbadge" style="background:${c.bg};color:${c.fg}">${esc(code||'—')}</span>`;
+}
+function jerseyIcon(teamAbbr,num){
+  const c=TEAM_COLORS[(teamAbbr||'').trim().toUpperCase()]||{bg:'#8a8f9c',fg:'#fff'};
+  const n=(num!=null&&num!=='')?String(num):'';
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="jersey" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false">
+    <circle cx="16" cy="16" r="15" fill="var(--surface)" stroke="var(--line)" stroke-width="1"/>
+    <path d="M16 5.8 C14.6 5.8 14.1 7.3 12.3 7.5 C9.9 7.8 7.6 9.1 7.6 11.3 C7.6 12.1 7.9 12.7 8.5 13.1 C9.3 13.7 10.1 13.5 10.8 12.9 L10.8 24.3 C10.8 25.3 11.6 26.1 12.6 26.1 L19.4 26.1 C20.4 26.1 21.2 25.3 21.2 24.3 L21.2 12.9 C21.9 13.5 22.7 13.7 23.5 13.1 C24.1 12.7 24.4 12.1 24.4 11.3 C24.4 9.1 22.1 7.8 19.7 7.5 C17.9 7.3 17.4 5.8 16 5.8 Z"
+      fill="${c.bg}" stroke="rgba(0,0,0,.2)" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M12.6 7.9 C13.6 9.6 18.4 9.6 19.4 7.9" stroke="${c.fg}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    ${n?`<text x="16" y="20.1" font-size="6.4" font-weight="800" font-family="Inter,system-ui,sans-serif" text-anchor="middle" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="0.6" paint-order="stroke" stroke-linejoin="round">${esc(n)}</text>`:''}
+  </svg>`;
+}
+function coachIcon(teamAbbr){
+  const c=TEAM_COLORS[(teamAbbr||'').trim().toUpperCase()]||{bg:'#8a8f9c',fg:'#fff'};
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="jersey" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false">
+    <circle cx="16" cy="16" r="15" fill="var(--surface)" stroke="var(--line)" stroke-width="1"/>
+    <path d="M16 5.8 C14.6 5.8 14.1 7.3 12.3 7.5 C9.9 7.8 7.6 9.1 7.6 11.3 C7.6 12.1 7.9 12.7 8.5 13.1 C9.3 13.7 10.1 13.5 10.8 12.9 L10.8 24.3 C10.8 25.3 11.6 26.1 12.6 26.1 L19.4 26.1 C20.4 26.1 21.2 25.3 21.2 24.3 L21.2 12.9 C21.9 13.5 22.7 13.7 23.5 13.1 C24.1 12.7 24.4 12.1 24.4 11.3 C24.4 9.1 22.1 7.8 19.7 7.5 C17.9 7.3 17.4 5.8 16 5.8 Z"
+      fill="#ffffff" stroke="rgba(0,0,0,.18)" stroke-width="0.6" stroke-linejoin="round"/>
+    <path d="M16 6.3 L11.1 8.5 L14.4 12.1 Z" fill="#fbfcfe" stroke="rgba(0,0,0,.25)" stroke-width="0.45" stroke-linejoin="round"/>
+    <path d="M16 6.3 L20.9 8.5 L17.6 12.1 Z" fill="#e7e9ef" stroke="rgba(0,0,0,.3)" stroke-width="0.45" stroke-linejoin="round"/>
+    <path d="M14.4 8.5 L17.6 8.5 L18.1 11.5 L13.9 11.5 Z" fill="${c.bg}" stroke="rgba(0,0,0,.35)" stroke-width="0.45" stroke-linejoin="round"/>
+    <path d="M14.1 11.5 L17.9 11.5 L17.2 20.6 L16 22.6 L14.8 20.6 Z" fill="${c.bg}" stroke="rgba(0,0,0,.35)" stroke-width="0.45" stroke-linejoin="round"/>
+  </svg>`;
+}
+function parseNumbers(text){
+  const lines=String(text).replace(/\r\n?/g,'\n').split('\n').map(l=>l.trim()).filter(Boolean);
+  const warn=[];let applied=0;
+  const allEntries=[];
+  Object.keys(S.rose||{}).forEach(team=>{(S.rose[team]||[]).forEach(p=>{if(p.s!=='COACH')allEntries.push(p)})});
+  lines.forEach(l=>{
+    const f=splitCsvLine(l);
+    if(f.length<2)return;
+    if(/^squadra$/i.test(f[0])&&/^giocatore/i.test(f[1]||''))return;
+    let player,numRaw;
+    if(f.length>=3){player=f[1];numRaw=f[2]}else{player=f[0];numRaw=f[1]}
+    const numClean=String(numRaw||'').trim().replace(/^#/,'');
+    if(!player||!/^\d{1,2}$/.test(numClean)){warn.push('Riga non riconosciuta: "'+l+'"');return}
+    let hit=allEntries.find(p=>norm(p.n)===norm(player));
+    if(!hit)hit=allEntries.find(p=>norm(p.n).includes(norm(player))||norm(player).includes(norm(p.n)));
+    if(!hit){warn.push('Giocatore non trovato in nessuna rosa: "'+player+'"');return}
+    hit.num=numClean;applied++;
+  });
+  return{applied,warn};
+}
+/* ---------- import da nba.com/players (incolla pagina intera) ---------- */
+const NBA_TEAM_CODES=new Set(['ATL','BOS','BKN','BRK','CHA','CHI','CLE','DAL','DEN','DET','GSW','HOU','IND','LAC','LAL','MEM','MIA','MIL','MIN','NOP','NYK','OKC','ORL','PHI','PHX','POR','SAC','SAS','TOR','UTA','WAS','NYL']);
+const TEAM_ALIAS={BKN:'BRK'};
+function teamAliasNorm(ab){const u=(ab||'').trim().toUpperCase();return TEAM_ALIAS[u]||u}
+function looksLikeNbaRosterText(text){return /\sHeadshot\b/.test(text)}
+function parseNbaRoster(text){
+  const lines=String(text).replace(/\r\n?/g,'\n').split('\n');
+  const POS_RE=/^(C|F|G|C-F|F-C|F-G|G-F|G-C|C-G)$/i;
+  const out=[];
+  for(let i=0;i<lines.length;i++){
+    const l=lines[i].trim();
+    const m=l.match(/^(.+?)\s+Headshot$/);
+    if(!m)continue;
+    const fullName=m[1].trim();
+    let dataLine=null;
+    for(let j=i+1;j<Math.min(i+10,lines.length);j++){
+      if(/\sHeadshot$/.test(lines[j].trim()))break;
+      if(lines[j].includes('\t')){dataLine=lines[j];break}
+    }
+    if(!dataLine)continue;
+    const f=dataLine.split('\t').map(s=>s.trim());
+    const hIdx=f.findIndex(x=>/^\d{1,2}-\d{1,2}$/.test(x));
+    if(hIdx<0)continue;
+    const position=f[hIdx-1]||'';
+    if(!POS_RE.test(position))continue;
+    const c2=hIdx-2>=0?f[hIdx-2]:'';
+    const c3=hIdx-3>=0?f[hIdx-3]:'';
+    let team='',number='';
+    if(c3&&NBA_TEAM_CODES.has(c3.toUpperCase())){team=c3.toUpperCase();number=/^\d{1,2}$/.test(c2)?c2:''}
+    else if(c2&&NBA_TEAM_CODES.has(c2.toUpperCase())){team=c2.toUpperCase();number=''}
+    else if(/^\d{1,2}$/.test(c2)){number=c2}
+    out.push({name:fullName,team,number});
+  }
+  return out;
+}
+function applyNbaRoster(text){
+  const entries=parseNbaRoster(text);
+  const allEntries=[];
+  Object.keys(S.rose||{}).forEach(team=>{(S.rose[team]||[]).forEach(p=>{if(p.s!=='COACH')allEntries.push(p)})});
+  let appliedNums=0;const mismatches=[];
+  entries.forEach(e=>{
+    let hit=allEntries.find(p=>norm(p.n)===norm(e.name));
+    if(!hit)hit=allEntries.find(p=>norm(p.n).includes(norm(e.name))||norm(e.name).includes(norm(p.n)));
+    if(!hit)return;
+    if(e.number){hit.num=e.number;appliedNums++}
+    if(e.team){
+      const oldT=(hit.t||'').trim();
+      if(oldT&&teamAliasNorm(oldT)!==teamAliasNorm(e.team)){
+        mismatches.push(hit.n+': in rosa risulta '+oldT+', su nba.com/players risulta '+e.team);
+      }
+    }
+  });
+  return{entriesFound:entries.length,appliedNums,mismatches};
+}
+function pForm(x,isNew){
+  return `<div class="pform"><label class="eyebrow" for="rp-n">Nome</label><input id="rp-n" value="${esc(x.n||'')}" autocomplete="off">
+  <div class="g2"><div><label class="eyebrow" for="rp-s">Ruolo</label><select id="rp-s">${SECS.map(([k,,r])=>`<option value="${k}" ${x.s===k?'selected':''}>${r}</option>`).join('')}</select></div>
+  <div><label class="eyebrow" for="rp-t">Squadra NBA</label><input id="rp-t" value="${esc((x.t||'').trim())}" maxlength="4" autocomplete="off"></div>
+  <div><label class="eyebrow" for="rp-p">Prezzo</label><input id="rp-p" type="number" inputmode="numeric" value="${x.p??''}"></div></div>
+  <div class="row" style="margin-top:10px"><button class="primary grow" id="saveP">${isNew?'Aggiungi':'Salva'}</button>${isNew?'':'<button class="danger" id="delP">Elimina</button>'}<button id="cancelP">Annulla</button></div></div>`;
+}
+function viewRose(){
+  const t=S.teams[ui.teamR];const r=S.rose[t.name]||(S.rose[t.name]=[]);
+  const chips=`<div class="chips">${S.teams.map((x,i)=>`<button class="chip" data-teamr="${i}" aria-pressed="${i===ui.teamR}">${esc(x.name)}</button>`).join('')}</div>`;
+  const spent=r.reduce((a,x)=>a+(Number(x.p)||0),0);
+  const cred=S.credits[t.name];
+  const body=SECS.map(([k,l])=>{const rows=r.map((x,ix)=>[x,ix]).filter(([x])=>x.s===k).sort((a,b)=>byName(a[0],b[0]));return rows.length?`<div class="grp eyebrow">${l}</div>`+rows.map(([x,ix])=>
+    ui.editP===ix?pForm(x,false):`<div class="slot"><div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}</div></div>
+    <div class="row" style="flex-wrap:nowrap"><div class="pts num" style="font-size:16px">${x.p??''}</div>${ui.editRose?`<button data-editp="${ix}" aria-label="Modifica ${esc(x.n)}">Modifica</button>`:''}</div></div>`).join(''):''}).join('');
+  const numOpen=ui.numMsg?' open':'';
+  const numHtml=`<details class="card lineupBox"${numOpen}>
+    <summary>Numeri di maglia (per le iconcine casacca)</summary>
+    <p class="sub" style="margin-top:10px">Vai su <code>nba.com/players</code>, seleziona tutta la pagina (Ctrl/Cmd+A), copia e incolla qui: riconosco automaticamente giocatore, squadra e numero, aggiorno i numeri delle vostre rose e segnalo se la squadra NBA non corrisponde a quella salvata (senza correggerla da solo). In alternativa va bene anche un elenco scritto a mano, una riga per giocatore: <code>SquadraNBA,Giocatore,Numero</code> (o solo <code>Giocatore,Numero</code>).</p>
+    <textarea id="numPaste" placeholder="Incolla qui l'elenco numeri di maglia…" aria-label="Numeri di maglia da incollare">${esc(ui.numPaste||'')}</textarea>
+    <div class="row" style="margin-top:8px"><button class="primary grow" id="applyNumbers">Importa numeri</button></div>
+    ${ui.numMsg?`<div class="status" style="white-space:pre-line">${esc(ui.numMsg)}</div>`:''}
+  </details>`;
+  return numHtml+chips+`<section class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2><button id="exRose" aria-label="Esporta immagine">Immagine</button><button id="editRose" class="${ui.editRose?'primary':''}">${ui.editRose?'Fatto':'Modifica rosa'}</button></div>
+    <p class="sub" style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${r.length} in rosa · ${spent} crediti spesi ·
+      ${ui.editRose?`<span style="display:inline-flex;align-items:center;gap:6px">residui <input type="number" inputmode="numeric" style="width:70px;padding:4px 8px" data-cred="${esc(t.name)}" value="${cred??''}" aria-label="Crediti residui ${esc(t.name)}"></span>`:(cred!=null?cred+' residui':'')}</p>${body}
+    ${ui.editRose?(ui.editP==='new'?`<div class="grp eyebrow">Nuovo giocatore</div>`+pForm({s:'GUARDIE'},true):`<div style="margin-top:12px"><button id="addP" class="primary">Aggiungi giocatore</button></div>`):''}
+  </section>`;
+}
+
+/* ---------- esportazione immagini ---------- */
+const CV={bg:'#14161f',card:'#ffffff',ink:'#14192b',mut:'#5d6580',line:'#dfe2ec',acc:'#ec4124',good:'#16c975',bad:'#e6324a',hdrInk:'#f4f5fa',hdrMut:'#9196b0'};
+async function fonts(){try{await Promise.all(['900 20px Roboto','700 20px Roboto','500 16px Roboto','400 16px Roboto'].map(f=>document.fonts.load(f)))}catch(e){}}
+const jkey=(t,n)=>(t||'').trim().toUpperCase()+'#'+(n||'');
+const ckey=t=>'COACH#'+(t||'').trim().toUpperCase();
+const jerseyImgCache=new Map();
+function loadJerseyImage(teamAbbr,num){
+  const key=jkey(teamAbbr,num);
+  if(!jerseyImgCache.has(key)){
+    const svg=jerseyIcon(teamAbbr,num).replace('width="36" height="36"','width="96" height="96"').replace('var(--surface)','#ffffff').replace('var(--line)','#dfe2ec');
+    const url='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
+    jerseyImgCache.set(key,new Promise(res=>{
+      const im=new Image();
+      im.onload=()=>res(im);
+      im.onerror=()=>res(null);
+      im.src=url;
+    }));
+  }
+  return jerseyImgCache.get(key);
+}
+const coachImgCache=new Map();
+function loadCoachImage(teamAbbr){
+  const key=(teamAbbr||'').trim().toUpperCase();
+  if(!coachImgCache.has(key)){
+    const svg=coachIcon(teamAbbr).replace('width="36" height="36"','width="96" height="96"').replace('var(--surface)','#ffffff').replace('var(--line)','#dfe2ec');
+    const url='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
+    coachImgCache.set(key,new Promise(res=>{
+      const im=new Image();
+      im.onload=()=>res(im);
+      im.onerror=()=>res(null);
+      im.src=url;
+    }));
+  }
+  return coachImgCache.get(key);
+}
+async function jerseysFor(rows,roster){
+  const map={};
+  rows.forEach(r=>{
+    const rp=roster.find(x=>norm(x.n)===norm(r.name));
+    r.jt=rp&&rp.t;
+    if(r.kind!=='coach')r.jn=rp&&rp.num;
+  });
+  const keys=[...new Set(rows.filter(r=>r.kind!=='coach').map(r=>jkey(r.jt,r.jn)))];
+  const ckeys=[...new Set(rows.filter(r=>r.kind==='coach').map(r=>ckey(r.jt)))];
+  await Promise.all(keys.map(async k=>{map[k]=await loadJerseyImage(...k.split('#'))}));
+  await Promise.all(ckeys.map(async k=>{map[k]=await loadCoachImage(k.slice(6))}));
+  return map;
+}
+const FD='"Roboto",system-ui,sans-serif',FB='"Roboto",system-ui,sans-serif';
+function mk(w,h){const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.scale(2,2);x.fillStyle=CV.bg;x.fillRect(0,0,w,h);x.textBaseline='middle';return[c,x]}
+function txt(x,s,px,py,font,color,align){x.font=font;x.fillStyle=color;x.textAlign=align||'left';x.fillText(s,px,py)}
+function fit(x,s,maxW,font){x.font=font;while(s.length>3&&x.measureText(s).width>maxW)s=s.slice(0,-2);return s}
+function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
+  const rh=28,hh=44,n=ct.rows.length,H=hh+n*rh+10;
+  x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(X,Y,W,H,12);x.fill();x.stroke();
+  txt(x,t.name,X+16,Y+hh/2,'700 20px '+FD,CV.ink);
+  txt(x,fmt(ct.total),X+W-16,Y+hh/2,'700 22px '+FD,CV.acc,'right');
+  x.strokeStyle=CV.ink;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
+  ct.rows.forEach((r,i)=>{
+    const y=Y+hh+8+i*rh+rh/2;
+    const tag=r.kind==='cap'?'C':r.kind==='coach'?'ALL':r.kind==='ris'?'R':'';
+    txt(x,tag,X+16,y,'700 11px '+FB,CV.acc);
+    let nameX=X+46;
+    if(jerseyImgs){
+      const img=jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
+      if(img)x.drawImage(img,X+40,y-11,22,22);
+      nameX=X+68;
+    }
+    const dim=r.c.status==='dnp'||r.c.status==='missing';
+    txt(x,fit(x,r.name,W-120-(nameX-(X+46)),'500 15px '+FB),nameX,y,'500 15px '+FB,dim?CV.mut:CV.ink);
+    const v=r.c.status==='dnp'?'n.e.':r.c.status==='missing'?'—':fmt(r.val);
+    txt(x,v,X+W-16,y,'600 15px '+FD,dim?CV.mut:r.val<0?CV.bad:CV.ink,'right');
+    if(r.c.bonus)txt(x,'+'+r.c.bonus,X+W-70,y,'600 11px '+FB,CV.good,'right');
+  });
+  return H;
+}
+async function imgVoti(only){
+  await fonts();
+  const teams=only!=null?[only]:S.teams.map((_,i)=>i);
+  const cols=only!=null?1:2,W=1080,gap=16,pad=24,bw=(W-pad*2-gap*(cols-1))/cols;
+  const cts=teams.map(i=>calcTeam(S.teams[i]));
+  const jerseyImgs={};
+  await Promise.all(teams.map(async(ti,k)=>{
+    Object.assign(jerseyImgs,await jerseysFor(cts[k].rows,S.rose[S.teams[ti].name]||[]));
+  }));
+  const bh=cts.map(c=>44+c.rows.length*28+10);
+  const rowsN=Math.ceil(teams.length/cols);
+  let H=pad+70;const ys=[];for(let r=0;r<rowsN;r++){let m=0;for(let c=0;c<cols;c++){const k=r*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
+  H+=pad-gap+10;
+  const w=only!=null?560:W;const bw2=only!=null?w-pad*2:bw;
+  const [cv,x]=mk(w,H);
+  txt(x,'FantaNBA · Voti giornata '+S.giornata,pad,pad+18,'700 28px '+FD,CV.hdrInk);
+  txt(x,'C capitano ×2 · R riserva ×½ · ALL allenatore · n.e. non entrato',pad,pad+48,'400 13px '+FB,CV.hdrMut);
+  teams.forEach((ti,k)=>{teamBlock(x,S.teams[ti],cts[k],pad+(k%cols)*(bw2+gap),ys[Math.floor(k/cols)],bw2,jerseyImgs)});
+  return cv;
+}
+const ROLE_TAG={COACH:'ALL',CENTRI:'C',ALI:'A',GUARDIE:'G'};
+function rosterBlock(x,o,X,Y,W,jerseyImgs){
+  const rh=28,hh=44,n=o.r.length,H=hh+n*rh+10;
+  x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(X,Y,W,H,12);x.fill();x.stroke();
+  txt(x,o.t.name,X+16,Y+hh/2,'700 20px '+FD,CV.ink);
+  const spent=o.r.reduce((a,p)=>a+(Number(p.p)||0),0);
+  const subtxt=o.cred!=null?spent+' spesi · '+o.cred+' residui':spent+' crediti';
+  txt(x,fit(x,subtxt,W-150,'600 13px '+FB),X+W-16,Y+hh/2,'600 13px '+FB,CV.mut,'right');
+  x.strokeStyle=CV.ink;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
+  o.r.forEach((p,i)=>{
+    const y=Y+hh+8+i*rh+rh/2;
+    txt(x,ROLE_TAG[p.s]||'',X+16,y,'700 11px '+FB,CV.acc);
+    let nameX=X+46;
+    if(jerseyImgs){
+      const img=jerseyImgs[p.s==='COACH'?ckey(p.t):jkey(p.t,p.num)];
+      if(img)x.drawImage(img,X+40,y-11,22,22);
+      nameX=X+68;
+    }
+    txt(x,fit(x,p.n,W-150-(nameX-(X+46)),'500 15px '+FB),nameX,y,'500 15px '+FB,CV.ink);
+    if((p.t||'').trim())txt(x,p.t.trim(),X+W-86,y,'500 12px '+FB,CV.mut,'right');
+    txt(x,p.p??'',X+W-16,y,'600 15px '+FD,CV.ink,'right');
+  });
+  return H;
+}
+async function imgRose(only){
+  await fonts();
+  const teams=only!=null?[only]:S.teams.map((_,i)=>i);
+  const cols=only!=null?1:2,W=1080,gap=16,pad=24,bw=(W-pad*2-gap*(cols-1))/cols;
+  const rosters=teams.map(i=>{
+    const t=S.teams[i],r=S.rose[t.name]||[];
+    const ordered=SECS.flatMap(([k])=>r.filter(p=>p.s===k).slice().sort(byName));
+    return{t,r:ordered,cred:S.credits[t.name]};
+  });
+  const jerseyImgs={};
+  const jkeys=[...new Set(rosters.flatMap(o=>o.r).filter(p=>p.s!=='COACH').map(p=>jkey(p.t,p.num)))];
+  const ckeys=[...new Set(rosters.flatMap(o=>o.r).filter(p=>p.s==='COACH').map(p=>ckey(p.t)))];
+  await Promise.all([
+    ...jkeys.map(async k=>{jerseyImgs[k]=await loadJerseyImage(...k.split('#'))}),
+    ...ckeys.map(async k=>{jerseyImgs[k]=await loadCoachImage(k.slice(6))})
+  ]);
+  const bh=rosters.map(o=>44+o.r.length*28+10);
+  const rowsN=Math.ceil(teams.length/cols);
+  let H=pad+70;const ys=[];for(let rr=0;rr<rowsN;rr++){let m=0;for(let c=0;c<cols;c++){const k=rr*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
+  H+=pad-gap+10;
+  const w=only!=null?560:W;const bw2=only!=null?w-pad*2:bw;
+  const [cv,x]=mk(w,H);
+  txt(x,'FantaNBA · Rose',pad,pad+18,'700 28px '+FD,CV.hdrInk);
+  txt(x,'ALL allenatore · C centro · A ala · G guardia',pad,pad+48,'400 13px '+FB,CV.hdrMut);
+  rosters.forEach((o,k)=>{rosterBlock(x,o,pad+(k%cols)*(bw2+gap),ys[Math.floor(k/cols)],bw2,jerseyImgs)});
+  return cv;
+}
+function projectedStandings(res){
+  const proj=S.teams.map(t=>({name:t.name,pts:(Number(S.standings[t.name])||0)+res.find(r=>r.name===t.name).lp}));
+  proj.forEach(r=>{r.rank=1+proj.filter(o=>o.pts>r.pts).length});
+  return proj.sort((a,b)=>b.pts-a.pts);
+}
+async function imgClassifica(mode){
+  await fonts();
+  const res=dayResults().sort((a,b)=>b.total-a.total),W=1080,pad=24,rh=44;
+  const dayLoaded=S.box.length>0;
+  const showDay=mode!=='gen'&&dayLoaded,showGen=mode!=='day';
+  const genRows=dayLoaded?projectedStandings(res):standingsList();
+  const H=pad+70+(showDay?(8*rh+60):0)+(showGen?(8*rh+60):0)+pad;
+  const [cv,x]=mk(W,H);let y=pad+18;
+  const title=mode==='day'?'FantaNBA · Classifica giornata '+S.giornata
+    :mode==='gen'?'FantaNBA · Classifica generale'
+    :'FantaNBA · Classifiche';
+  txt(x,title,pad,y,'700 28px '+FD,CV.hdrInk);y+=62;
+  const section=(title,sub,rows)=>{
+    txt(x,title,pad,y,'700 20px '+FD,CV.hdrInk);txt(x,sub,W-pad,y,'400 13px '+FB,CV.hdrMut,'right');y+=22;
+    x.fillStyle=CV.card;x.strokeStyle=CV.line;x.beginPath();x.roundRect(pad,y,W-pad*2,rows.length*rh+8,12);x.fill();x.stroke();
+    rows.forEach((r,i)=>{const cy=y+4+i*rh+rh/2;
+      if(i)  {x.strokeStyle=CV.line;x.beginPath();x.moveTo(pad+16,cy-rh/2);x.lineTo(W-pad-16,cy-rh/2);x.stroke()}
+      txt(x,String(r[0]),pad+36,cy,'700 18px '+FD,r[0]===1?CV.acc:CV.mut,'center');
+      txt(x,r[1],pad+66,cy,'600 18px '+FB,CV.ink);
+      if(r[3])txt(x,r[3],W-pad-150,cy,'600 14px '+FB,CV.good,'right');
+      txt(x,r[2],W-pad-20,cy,'700 22px '+FD,CV.ink,'right')});
+    y+=rows.length*rh+8+34;};
+  if(showDay)section('Giornata '+S.giornata,'punti fantasy · punti classifica',res.map(r=>[r.rank,r.name,fmt(r.total),'+'+r.lp]));
+  if(showGen)section('Classifica generale',dayLoaded?'Giornata '+S.giornata:'dopo la giornata '+(S.giornata-1),genRows.map(r=>[r.rank,r.name,String(r.pts),null]));
+  return cv;
+}
+/* ---------- formazione a campo (solo immagine) ---------- */
+function drawCourt(x,X,Y,W,H){
+  x.save();
+  x.beginPath();x.roundRect(X,Y,W,H,16);
+  x.fillStyle='#e6ba80';x.fill();
+  x.clip();
+  const cx=X+W/2;
+  x.strokeStyle='rgba(20,25,43,.16)';x.lineWidth=2;
+  const keyW=W*0.3,keyTop=Y-12,keyBot=Y+H*0.56;
+  x.strokeRect(cx-keyW/2,keyTop,keyW,keyBot-keyTop);
+  x.beginPath();x.arc(cx,keyBot,keyW/2,0,Math.PI,false);x.stroke();
+  x.beginPath();x.arc(cx,Y-44,W*0.66,0.2*Math.PI,0.8*Math.PI,false);x.stroke();
+  x.strokeStyle='rgba(20,25,43,.24)';x.lineWidth=2.4;
+  x.beginPath();x.moveTo(cx-13,Y+1);x.lineTo(cx+13,Y+1);x.stroke();
+  x.lineWidth=2.2;x.beginPath();x.arc(cx,Y+3,8,0,Math.PI,false);x.stroke();
+  x.restore();
+  x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(X,Y,W,H,16);x.stroke();
+}
+function badge(x,cx,topY,icon,label,stat,isCap,big){
+  const ICON=big?60:46,PILLH=big?24:20,GAP=big?6:5,STATH=big?32:26;
+  const PILLFONT=(big?'800 14px ':'800 11.5px ')+FB;
+  const STATFONT=(big?'800 15px ':'800 12px ')+FD;
+  if(icon){
+    x.drawImage(icon,cx-ICON/2,topY,ICON,ICON);
+  }else{
+    x.beginPath();x.arc(cx,topY+ICON/2,ICON/2-1,0,Math.PI*2);x.fillStyle='#ffffff';x.fill();x.strokeStyle=CV.line;x.lineWidth=1.5;x.stroke();
+  }
+  if(isCap){
+    const r=big?11:9,bx=cx+ICON/2-5,by=topY+r-3;
+    x.beginPath();x.arc(bx,by,r,0,Math.PI*2);x.fillStyle='#ccff00';x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+    txt(x,'C',bx,by,'800 '+(big?12:10)+'px '+FB,CV.ink,'center');
+  }
+  let y=topY+ICON+GAP;
+  x.font=PILLFONT;
+  const pw=Math.max(x.measureText(label).width+20,big?70:54);
+  x.fillStyle=CV.ink;x.beginPath();x.roundRect(cx-pw/2,y,pw,PILLH,PILLH/2);x.fill();
+  txt(x,label,cx,y+PILLH/2,PILLFONT,'#ffffff','center');
+  y+=PILLH+GAP;
+  const sw=big?112:92;
+  x.fillStyle='#ffffff';x.strokeStyle=CV.line;x.lineWidth=1;
+  x.beginPath();x.roundRect(cx-sw/2,y,sw,STATH,10);x.fill();x.stroke();
+  txt(x,stat.label,cx,y+STATH/2,STATFONT,stat.color,'center');
+}
+async function imgFormazione(ti){
+  await fonts();
+  const t=S.teams[ti],ct=calcTeam(t);
+  const roster=S.rose[t.name]||[];
+  const jerseyImgs=await jerseysFor(ct.rows,roster);
+  const iconFor=r=>jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
+  const roleOf=name=>{const rp=roster.find(x=>norm(x.n)===norm(name));return rp?({CENTRI:'C',ALI:'A',GUARDIE:'G'}[rp.s]||''):''};
+  const statOf=r=>r.c.status==='dnp'?{label:'N.E.',color:CV.mut}:r.c.status==='missing'?{label:'—',color:CV.mut}:{label:fmt(r.val)+' FPT',color:r.val<0?CV.bad:CV.ink};
+  const lbl=(pre,name)=>(pre?pre+' ':'')+displaySurname(name);
+  const starters=ct.rows.slice(0,6);
+  const coachRow=ct.rows.find(r=>r.kind==='coach');
+  const bench=ct.rows.filter(r=>r.kind==='ris');
+
+  const W=680,pad=24,headerH=66,BIG=128,SMALL=102,ROWGAP=28,COURTPAD=28;
+  const courtH=BIG*3+ROWGAP*2+COURTPAD*2;
+  const panH=20+26+10+SMALL+24+SMALL+20;
+  const H=pad+headerH+courtH+16+panH+pad;
+  const [cv,x]=mk(W,H);
+  const innerW=W-pad*2;
+
+  txt(x,t.name,pad,pad+18,'700 26px '+FD,CV.hdrInk);
+  txt(x,'Formazione · Giornata '+S.giornata,pad,pad+42,'400 13px '+FB,CV.hdrMut);
+  txt(x,fmt(ct.total),W-pad,pad+22,'700 26px '+FD,CV.acc,'right');
+  txt(x,'FPT totali',W-pad,pad+44,'400 12px '+FB,CV.hdrMut,'right');
+
+  const Y=pad+headerH;
+  drawCourt(x,pad,Y,innerW,courtH);
+  let ry=Y+COURTPAD;
+  badge(x,pad+innerW/2,ry,iconFor(starters[0]),lbl('C',starters[0].name),statOf(starters[0]),starters[0].kind==='cap',true);
+  ry+=BIG+ROWGAP;
+  const sideX=[pad+innerW*0.28,pad+innerW*0.72];
+  [starters[1],starters[2]].forEach((r,i)=>badge(x,sideX[i],ry,iconFor(r),lbl('A',r.name),statOf(r),r.kind==='cap',true));
+  ry+=BIG+ROWGAP;
+  [starters[3],starters[4]].forEach((r,i)=>badge(x,sideX[i],ry,iconFor(r),lbl('G',r.name),statOf(r),r.kind==='cap',true));
+
+  const PY=Y+courtH+16;
+  x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(pad,PY,innerW,panH,16);x.fill();x.stroke();
+  const slotW=innerW/5;
+  txt(x,'Sesto uomo',pad+slotW/2,PY+33,'700 12px '+FB,CV.mut,'center');
+  txt(x,'Panchina',pad+slotW*3,PY+33,'700 12px '+FB,CV.mut,'center');
+  x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.moveTo(pad+slotW,PY+18);x.lineTo(pad+slotW,PY+panH-18);x.stroke();
+  let by=PY+56;
+  [starters[5],...bench].forEach((r,i)=>{
+    const cx=pad+slotW*i+slotW/2;
+    badge(x,cx,by,iconFor(r),lbl(roleOf(r.name),r.name),statOf(r),false,false);
+  });
+  by+=SMALL+24;
+  if(coachRow)badge(x,pad+innerW/2,by,iconFor(coachRow),lbl('ALL',coachRow.name),statOf(coachRow),false,false);
+  return cv;
+}
+let shot=null;
+async function showImage(cv,name){
+  const url=cv.toDataURL('image/png');shot={url,name,cv};
+  const ov=document.createElement('div');ov.id='shot';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Immagine pronta');
+  ov.innerHTML=`<div class="shotbox"><img src="${url}" alt="Anteprima immagine"><p class="sub" style="margin:10px 0">Tieni premuta l'immagine per salvarla o condividerla.</p><div class="row"><button class="primary grow" id="shotSave">Salva immagine</button><button id="shotClose">Chiudi</button></div></div>`;
+  document.body.appendChild(ov);
+}
+async function exportImg(kind,arg){
+  try{
+    const cv=kind==='voti'?await imgVoti(arg):kind==='rose'?await imgRose(arg):kind==='formazione'?await imgFormazione(arg):await imgClassifica(arg);
+    const nm=kind==='voti'?(arg!=null?'voti-'+S.teams[arg].name.toLowerCase()+'-g'+S.giornata:'voti-giornata-'+S.giornata):
+      kind==='rose'?(arg!=null?'rosa-'+S.teams[arg].name.toLowerCase():'rose-tutte'):
+      kind==='formazione'?'formazione-'+S.teams[arg].name.toLowerCase()+'-g'+S.giornata:
+      (arg==='gen'?'classifica-generale-g':arg==='day'?'classifica-giornata-':'classifiche-g')+S.giornata;
+    await showImage(cv,nm+'.png');
+  }catch(e){toast('Impossibile creare l\'immagine')}
+}
+
+function inLineup(team,name){
+  const k=norm(name);
+  return [...team.starters,team.coach,...team.bench].some(n=>norm(n)===k);
+}
+function viewScambi(){
+  const names=S.teams.map(x=>x.name);
+  let{teamA:ta,teamB:tb}=ui.trade;
+  const rowsFor=(ti,side)=>{
+    const list=S.rose[S.teams[ti].name]||[];
+    const sel=side==='A'?ui.trade.selA:ui.trade.selB;
+    if(!list.length)return '<p class="sub">Rosa vuota.</p>';
+    return `<div class="list">`+list.map((p,ix)=>`<label class="tradeRow"><input type="checkbox" data-tsel="${side}:${ix}" ${sel.has(ix)?'checked':''}>
+      <span class="nm">${esc(p.n)}</span><span class="det">${esc((p.t||'').trim())||'—'}</span><span class="pts num" style="font-size:14px">${p.p??''}</span></label>`).join('')+`</div>`;
+  };
+  const warn=ui.trade.warn||[];
+  return `<section class="card">
+    <h2>Scambio tra squadre</h2>
+    <p class="sub">Seleziona chi cede ciascuna squadra. I giocatori passano nell'altra rosa con il loro prezzo. I crediti residui non cambiano: aggiornali a mano nella scheda Rose se serve.</p>
+    <div class="row">
+      <select id="teamA" aria-label="Prima squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===ta?'selected':''} ${i===tb?'disabled':''}>${esc(n)}</option>`).join('')}</select>
+      <select id="teamB" aria-label="Seconda squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===tb?'selected':''} ${i===ta?'disabled':''}>${esc(n)}</option>`).join('')}</select>
+    </div>
+    <div class="grp eyebrow">${esc(names[ta])} cede</div>
+    ${rowsFor(ta,'A')}
+    <div class="grp eyebrow">${esc(names[tb])} cede</div>
+    ${rowsFor(tb,'B')}
+    <div class="row" style="margin-top:12px"><button class="primary grow" id="doTrade" ${(ui.trade.selA.size||ui.trade.selB.size)?'':'disabled'}>Esegui scambio</button></div>
+    ${warn.length?`<div class="warnbox">Attenzione, erano in formazione e vanno sostituiti nella scheda Squadre: ${esc(warn.join(', '))}.</div>`:''}
+    ${S.lastTrade?`<div style="margin-top:10px"><button id="undoTrade" class="ghost">Annulla ultimo scambio</button></div>`:''}
+  </section>`;
+}
+
+function viewInfortuni(){
+  const q=norm(ui.injuryFilter||'');
+  const filtered=S.injuries.filter(x=>!q||norm(x.player).includes(q)||norm(x.team).includes(q));
+  const tier=s=>{s=(s||'').trim();
+    if(/\bout\b|\bir\b|suspended|not\s*with\s*team/i.test(s))return'bad';
+    if(/doubtful|questionable|day.?to.?day|game.?time/i.test(s))return'warn';
+    if(/probable|available|cleared|expected\s*to\s*play/i.test(s))return'good';
+    return'';
+  };
+  const groups={};
+  filtered.forEach(x=>{(groups[x.team]=groups[x.team]||[]).push(x)});
+  const teamNames=Object.keys(groups).sort((a,b)=>norm(a).localeCompare(norm(b)));
+  const groupsHtml=teamNames.map(tn=>{
+    const arr=groups[tn].slice().sort((a,b)=>surnameKey(a.player).localeCompare(surnameKey(b.player)));
+    const code=teamAbbrFromName(tn);
+    const rows=arr.map(x=>`<tr><td class="nm">${esc(x.player)}</td><td>${esc(x.pos||'')}</td><td>${esc(x.injury||'')}</td><td class="tag-${tier(x.status)}">${esc(x.status||'')}</td><td>${esc(x.updated||'')}</td></tr>`).join('');
+    return `<div class="tgroup">
+      <div class="tghead">${teamBadge(code)}<span class="tgname">${esc(tn)}</span><span class="tgcount">${arr.length}</span></div>
+      <div class="tblwrap"><table class="itbl"><thead><tr><th>Giocatore</th><th>Pos</th><th>Infortunio</th><th>Stato</th><th>Agg.</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`;
+  }).join('');
+  return `<section class="card"><h2>Injury report</h2>
+    <p class="sub">Si aggiorna da solo in background da <code>cbssports.com/nba/injuries</code>, qualche volta al giorno. Se vuoi forzare un aggiornamento subito, mandami qui in chat il link e ti preparo il testo da incollare qui sotto: "Importa" sostituisce l'elenco.</p>
+    <textarea id="injuryPaste" placeholder="Incolla qui l'elenco infortuni…" aria-label="Injury report da incollare">${esc(ui.injuryPaste||'')}</textarea>
+    <div class="row" style="margin-top:8px"><button class="primary grow" id="applyInjuries">Importa</button><button id="clearInjuries" class="danger">Svuota</button></div>
+    ${ui.injuryMsg?`<div class="status" style="white-space:pre-line">${esc(ui.injuryMsg)}</div>`:''}
+    ${S.injuriesUpdated?`<p class="sub" style="margin-top:8px">Ultimo aggiornamento${S.injuriesAuto?' automatico':' manuale'}: ${esc(S.injuriesUpdated)}</p>`:''}
+  </section>
+  <section class="card"><h2>Elenco (${filtered.length}${q&&filtered.length!==S.injuries.length?' di '+S.injuries.length:''})</h2>
+    <input id="injuryFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca negli infortuni" value="${esc(ui.injuryFilter||'')}" style="margin-bottom:8px">
+    ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
+  </section>`;
+}
+function viewAltro(){
+  const previewCard=REAL_IS_OWNER?`<section class="card"><h2>Anteprima</h2>
+    <p class="sub">Guarda l'app come la vede un utente normale: puoi cambiare solo la tua squadra, senza le schede Dati e Scambi. Torni amministratore col pulsante che compare in alto.</p>
+    <button id="previewGuestBtn">Prova come utente normale</button>
+  </section>`:'';
+  return `${cardUtenti()}${previewCard}<section class="card"><h2>Copia di sicurezza</h2>
+    <p class="sub">I dati della lega sono salvati online. Da qui puoi farne una copia di sicurezza (genera il testo, copialo e conservalo) oppure reimportarla.</p>
+    <div class="row"><button id="mkBackup" class="primary">Genera backup</button><button id="cpBackup">Copia</button></div>
+    <textarea id="backup" style="margin-top:8px" aria-label="Backup">${esc(ui.backup)}</textarea>
+    <div class="row" style="margin-top:8px"><button id="doImport">Importa dal testo sopra</button></div>
+  </section>
+  <section class="card"><h2>Regole di punteggio</h2>
+    <p class="sub">Uguali al foglio Excel.</p>
+    <div class="det" style="font-size:14px;color:var(--ink)">
+    Rimbalzi ×1,2 · Assist ×1,5 · Palle rubate ×2 · Stoppate ×2 · Palle perse −1 · Falli −0,5 · Punti ×1.<br>
+    6 falli: −5. Doppia doppia +5, tripla doppia +10, quadrupla o più +50 (categorie contate: 10 punti, 10 rimbalzi, 10 assist, 8 rubate, 8 stoppate).<br>
+    Quintetto con ruoli fissi (centro, due ali, due guardie) più un sesto uomo libero. Capitano a scelta tra i sei ×2, panchina ×½, allenatore a mano. In panchina deve sempre restare almeno un centro, un'ala e una guardia.<br>
+    Punti classifica di giornata: ${LP.join(', ')}. Parità: stessi punti.</div>
+  </section>`;
+}
+
+function render(){
+  if((ui.tab==='altro'||ui.tab==='scambi')&&AUTH.ready&&!AUTH.isOwner)ui.tab='giornata';
+  fixTeamCodes();
+  ensureRosterFreeze();
+  renderNav();
+  const v={giornata:viewGiornata,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
+  const y=window.scrollY;
+  const fe=document.activeElement;
+  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter')?fe.id:null;
+  const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
+  $('#view').innerHTML=v;
+  applyReadOnlyUI();
+  renderRole();
+  window.scrollTo(0,y);
+  if(refocusId){
+    const el=document.getElementById(refocusId);
+    if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
+  }
+}
+function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0)}
+
+/* ---------- eventi ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,[data-open],[data-lightbox]');if(!b)return;
+  if(b.dataset.lightbox!==undefined){
+    $('#lightboxImg').src=b.dataset.lightbox;$('#lightbox').hidden=false;return;
+  }
+  if(b.dataset.tab)return go(b.dataset.tab);
+  if(b.dataset.farole!==undefined){ui.faRole=b.dataset.farole;return render()}
+  if(b.dataset.open!==undefined&&!b.matches('button')){ui.team=+b.dataset.open;return go('squadre')}
+  if(b.dataset.team!==undefined){ui.team=+b.dataset.team;ui.edit=false;return render()}
+  if(b.dataset.teamr!==undefined){ui.teamR=+b.dataset.teamr;return render()}
+  if(b.dataset.editp!==undefined){ui.editP=+b.dataset.editp;return render()}
+  if(b.dataset.udel!==undefined){if(AUTH.isOwner)rimuoviUtente(b.dataset.udel);return}
+  if(AUTH.ready&&!AUTH.isOwner&&(b.dataset.pubturno!==undefined||b.dataset.delturno!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
+  if(b.dataset.pubturno!==undefined){
+    const n=+b.dataset.pubturno,en=calEntry(S.giornata),t=en.turni.find(x=>x.n===n);
+    if(t){t.published=!t.published;save();render();toast(t.published?`Voti del turno ${n} pubblicati: formazioni sbloccate`:`Pubblicazione del turno ${n} annullata`)}
+    return}
+  if(b.dataset.delturno!==undefined){
+    const n=+b.dataset.delturno,en=calEntry(S.giornata);en.turni=en.turni.filter(x=>x.n!==n);save();render();toast(`Turno ${n} eliminato`);return}
+  if(MUT_IDS.has(b.id)&&AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");return}
+  switch(b.id){
+    case 'esciBtn':return window.FANTA.signOut();
+    case 'addUtente':return aggiungiUtente();
+    case 'previewGuestBtn':case 'exitPreview':togglePreviewGuest();return;
+    case 'exVoti':return exportImg('voti');
+    case 'exTeam':return exportImg('formazione',ui.team);
+    case 'exRose':return exportImg('rose',ui.teamR);
+    case 'faDl':return faExport();
+    case 'exClass':return exportImg('class');
+    case 'exDay':return exportImg('class','day');
+    case 'exClass2':return exportImg('class','gen');
+    case 'shotClose':{const o=$('#shot');if(o)o.remove();return}
+    case 'shotSave':{
+      let ok=false;
+      try{const d=window.claude&&await window.claude.use('downloads');
+        if(d){const bl=await new Promise(r=>shot.cv.toBlob(r,'image/png'));await d.save({filename:shot.name,data:bl});ok=true}}catch(e){}
+      if(!ok)toast("Tieni premuta l'immagine per salvarla");return}
+    case 'editRose':ui.editRose=!ui.editRose;ui.editP=null;return render();
+    case 'addP':ui.editP='new';return render();
+    case 'cancelP':ui.editP=null;return render();
+    case 'saveP':{
+      const nm=$('#rp-n').value.trim();if(!nm){toast('Inserisci il nome');return}
+      const team=S.teams[ui.teamR],arr=S.rose[team.name];
+      const rec={n:nm,t:$('#rp-t').value.trim().toUpperCase(),r:SECS.find(s=>s[0]===$('#rp-s').value)[2],p:$('#rp-p').value===''?'':Number($('#rp-p').value),s:$('#rp-s').value};
+      if(ui.editP==='new')arr.push(rec);
+      else{const old=arr[ui.editP].n;arr[ui.editP]=rec;
+        if(norm(old)!==norm(nm)){const ren=n=>norm(n)===norm(old)?nm:n;team.starters=team.starters.map(ren);team.bench=team.bench.map(ren);if(norm(team.coach)===norm(old))team.coach=nm}}
+      ui.editP=null;save();render();toast('Rosa aggiornata');return}
+    case 'delP':{const team=S.teams[ui.teamR];S.rose[team.name].splice(ui.editP,1);ui.editP=null;save();render();toast('Giocatore eliminato');return}
+    case 'addBox':{const ta=$('#paste');addFromText(ta.value);ui.paste='';render();return}
+    case 'clearBox':{if(S.box.length){S.boxUndo=snapshotBox();faSnapshot()}faState(S).cur={};S.box=[];S.gameResults={};indexBox();ui.msg='Boxscore svuotato.';save();return render();}
+    case 'undoBox':{const u=S.boxUndo;if(!u)return;restoreBoxSnapshot(u);faRestore();S.boxUndo=null;ui.msg='Ultima modifica al boxscore annullata.';save();render();toast('Modifica annullata');return}
+    case 'closeBtn':ui.confirm=true;return render();
+    case 'closeNo':ui.confirm=false;return render();
+    case 'closeYes':{
+      const res=dayResults().sort((a,b)=>b.total-a.total);
+      S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length};
+      res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
+      S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
+      S.giornata++;S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');
+      ui.confirm=false;ui.msg='';save();render();toast('Giornata chiusa. Classifica aggiornata.');return}
+    case 'undoBtn':{
+      const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
+      S.teams.forEach((t,i)=>t.coachPts=u.coach[i]);S.history=(S.history||[]).slice(0,u.histLen);S.undo=null;faReopen();
+      save();render();toast('Chiusura annullata.');return}
+    case 'editBtn':ui.edit=!ui.edit;return render();
+    case 'editTot':ui.editTot=!ui.editTot;return render();
+    case 'mkBackup':ui.backup=JSON.stringify(S);return render();
+    case 'cpBackup':{
+      const txt=ui.backup||JSON.stringify(S);ui.backup=txt;
+      const done=()=>toast('Copiato negli appunti');
+      if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,()=>{render();const t=$('#backup');t.select();toast('Seleziona e copia il testo')});
+      else{render();const t=$('#backup');t.select();toast('Seleziona e copia il testo')}
+      return}
+    case 'doImport':{
+      const txt=$('#backup').value;
+      try{const s=JSON.parse(txt);if(!s.teams||s.teams.length!==8||!s.standings)throw 0;if(!s.rose)s.rose=clone(DATA.rose);if(!s.credits)s.credits=clone(DATA.credits||{});if(!s.usernames)s.usernames={};if(!s.gameResults)s.gameResults={};if(!s.injuries)s.injuries=[];if(!s.injuriesUpdated)s.injuriesUpdated='';if(!s.injuriesUpdatedISO)s.injuriesUpdatedISO='';if(!s.calendar)s.calendar={};if(!s.fa)s.fa={roles:faState(S).roles};faState(s);S=s;S.teams.forEach(migrateTeam);indexBox();save();syncAllFormations();ui.backup='';render();toast('Dati importati');}
+      catch(err){toast('Testo di backup non valido')}
+      return}
+    case 'resetBtn':ui.confirmReset=true;return render();
+    case 'resetNo':ui.confirmReset=false;return render();
+    case 'resetYes':{const keepRoles=faState(S).roles,keepInj=S.injuries,keepInjU=S.injuriesUpdated,keepInjISO=S.injuriesUpdatedISO,keepInjA=S.injuriesAuto;S=fresh();S.injuries=keepInj||[];S.injuriesUpdated=keepInjU||'';S.injuriesUpdatedISO=keepInjISO||'';S.injuriesAuto=keepInjA;S.teams.forEach(migrateTeam);faState(S).roles=keepRoles;indexBox();ui.confirmReset=false;ui.msg='';save();syncAllFormations();render();toast('Dati iniziali ripristinati');return;}
+    case 'doTrade':{
+      const ta=ui.trade.teamA,tb=ui.trade.teamB;
+      const teamA=S.teams[ta],teamB=S.teams[tb];
+      const rA=S.rose[teamA.name]||(S.rose[teamA.name]=[]),rB=S.rose[teamB.name]||(S.rose[teamB.name]=[]);
+      const idxA=[...ui.trade.selA].sort((x,y)=>y-x),idxB=[...ui.trade.selB].sort((x,y)=>y-x);
+      if(!idxA.length&&!idxB.length){toast('Seleziona almeno un giocatore da scambiare');return}
+      const prevA=clone(rA),prevB=clone(rB);
+      const outA=idxA.map(i=>rA.splice(i,1)[0]);
+      const outB=idxB.map(i=>rB.splice(i,1)[0]);
+      outA.forEach(p=>rB.push(p));
+      outB.forEach(p=>rA.push(p));
+      const warn=[];
+      outA.forEach(p=>{if(inLineup(teamA,p.n))warn.push(p.n)});
+      outB.forEach(p=>{if(inLineup(teamB,p.n))warn.push(p.n)});
+      S.lastTrade={teamAName:teamA.name,teamBName:teamB.name,prevA,prevB};
+      ui.trade.selA=new Set();ui.trade.selB=new Set();ui.trade.warn=warn;
+      save();render();
+      toast(`Scambio eseguito: ${outA.length} ${outA.length===1?'giocatore':'giocatori'} a ${teamB.name}, ${outB.length} a ${teamA.name}.`);
+      return}
+    case 'undoTrade':{
+      const lt=S.lastTrade;if(!lt)return;
+      S.rose[lt.teamAName]=lt.prevA;S.rose[lt.teamBName]=lt.prevB;
+      S.lastTrade=null;ui.trade.warn=[];save();render();toast('Scambio annullato');return}
+    case 'applyLineups':{
+      const txt=$('#lineupPaste').value;
+      if(!txt.trim()){toast('Incolla prima il testo delle formazioni');return}
+      const msg=applyLineups(txt);
+      S.teams.forEach(migrateTeam);
+      ui.lineupMsg=msg;ui.lineupPaste='';save();syncAllFormations();render();toast('Formazioni applicate');return}
+    case 'applyInjuries':{
+      const txt=$('#injuryPaste').value;
+      if(!txt.trim()){toast('Incolla prima il testo dell\'injury report');return}
+      const{list,warn}=parseInjuries(txt);
+      if(!list.length){ui.injuryMsg='Nessuna riga riconosciuta: controlla il formato (Team,Player,Pos,Updated,Injury,Status).';save();render();return}
+      S.injuries=list;
+      S.injuriesUpdatedISO=new Date().toISOString();
+      S.injuriesUpdated=new Date().toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
+      S.injuriesAuto=false;
+      ui.injuryMsg=`Importati ${list.length} giocatori.`+(warn.length?' '+warn.length+' righe scartate: '+warn.slice(0,5).join('; ')+(warn.length>5?'…':''):'');
+      ui.injuryPaste='';save();render();toast('Injury report aggiornato');return}
+    case 'clearInjuries':S.injuries=[];S.injuriesUpdated='';S.injuriesUpdatedISO='';S.injuriesAuto=false;ui.injuryMsg='';save();render();toast('Injury report svuotato');return;
+    case 'applyNumbers':{
+      const txt=$('#numPaste').value;
+      if(!txt.trim()){toast('Incolla prima l\'elenco dei numeri');return}
+      if(looksLikeNbaRosterText(txt)){
+        const{entriesFound,appliedNums,mismatches}=applyNbaRoster(txt);
+        if(!entriesFound){ui.numMsg='Ho riconosciuto il testo come pagina nba.com/players ma non ho trovato righe giocatore valide.';render();toast('Nessun dato riconosciuto');return}
+        ui.numMsg=`Letti ${entriesFound} giocatori da nba.com/players, numero aggiornato per ${appliedNums} delle vostre rose.`
+          +(mismatches.length?`\nSquadra NBA diversa da quella in rosa (${mismatches.length}): `+mismatches.slice(0,15).join('; ')+(mismatches.length>15?'…':''):'\nNessuna discrepanza di squadra trovata.');
+        if(appliedNums)save();
+        ui.numPaste='';render();toast('Numeri importati da nba.com');return}
+      const{applied,warn}=parseNumbers(txt);
+      ui.numMsg=applied?`Numero aggiornato per ${applied} giocatori.`+(warn.length?' '+warn.length+' righe scartate: '+warn.slice(0,5).join('; ')+(warn.length>5?'…':''):''):'Nessun numero applicato: controlla il formato (SquadraNBA,Giocatore,Numero oppure Giocatore,Numero).'+(warn.length?' '+warn.slice(0,5).join('; '):'');
+      if(applied){ui.numPaste='';save()}
+      render();toast(applied?'Numeri importati':'Nessun numero riconosciuto');return}
+    case 'addTurno':{
+      const n=+($('#newTurnoN').value||0),at=parseLocalInput($('#newTurnoAt').value);
+      if(!n||!at){toast('Inserisci numero turno e orario');return}
+      const en=calEntry(S.giornata),existing=en.turni.find(x=>x.n===n);
+      if(existing)existing.lockAt=at.toISOString();else en.turni.push({n,lockAt:at.toISOString(),published:false});
+      save();render();toast(`Turno ${n} aggiornato`);return}
+  }
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='csvFile')return;
+  if(AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");e.target.value='';return}
+  const files=[...e.target.files];let all=[],names=0,games=0;const perFile=[],cambi=[];
+  const pre=snapshotBox();
+  for(const f of files){try{const txt=await f.text();const l=parseBox(txt);if(l.length){all=all.concat(l);names++;perFile.push([l,boxDate(f.name)||boxDate(txt)])}cambi.push(...faBoxTeams(txt,boxDate(f.name)||boxDate(txt)));games+=mergeGames(parseGames(txt))}catch(err){}}
+  e.target.value='';
+  if(games)applyAutoCoach();
+  if(!all.length){ui.msg='Nessun giocatore riconosciuto nei file caricati.';save();render();return}
+  const add=mergeBox(all,false);S.boxUndo=pre;faSnapshot();perFile.forEach(([l,d])=>faTrack(l,d));ui.msg=`Letti ${names} file, ${add} giocatori nuovi. Totale ${nPlayers().a} giocatori.`+(games?` Punti allenatori calcolati per ${games*2} squadre NBA.`:'')+(cambi.length?` Cambio squadra: ${cambi.join(', ')}.`:'');save();render();
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='calPhoto')return;
+  if(AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");e.target.value='';return}
+  const file=e.target.files[0];e.target.value='';
+  if(file)handleCalPhoto(file);
+});
+async function handleCalPhoto(file){
+  ui.calBusy=true;ui.calMsg='Carico la foto…';render();
+  try{
+    try{
+      const assets=window.claude&&await claude.use('assets');
+      if(assets){const up=await assets.upload(file);calEntry(S.giornata).photos.push({id:up.id,url:up.url,uploadedAt:new Date().toISOString()})}
+    }catch(e){throw new Error('upload')}
+    const sample=window.claude&&await claude.use('sample');
+    if(!sample)throw new Error('no-sample');
+    const limits=await sample.limits();
+    if(!limits||!limits.images)throw new Error('no-images');
+    const oggi=new Date().toLocaleDateString('it-IT',{year:'numeric',month:'2-digit',day:'2-digit'});
+    const legenda=Object.keys(TEAM_COLORS).map(c=>`${c}=${TEAM_FULLNAMES[c]||c}`).join(', ');
+    const prompt=`Questa immagine mostra il calendario di una giornata di fantabasket NBA, diviso in sezioni intitolate "Turno 1", "Turno 2", ecc. Ogni sezione elenca alcune partite NBA con data (formato giorno/mese, GG/MM), orario (formato 24 ore, ora italiana), squadra di casa e squadra in trasferta. Oggi è il ${oggi}: le partite del calendario sono sempre nei giorni vicini a oggi, usa questa informazione per dedurre l'anno corretto, dato che l'immagine di solito non lo mostra.
+
+Fai due cose:
+1) Per ciascuna sezione "Turno N" presente nell'immagine, individua la PRIMA partita elencata in quella sezione (quella più in alto): data e orario.
+2) Per ciascuna squadra NBA che compare nell'immagine, in qualunque turno, indica in quale turno gioca la partita che conta per lei, se in casa o in trasferta, e la squadra avversaria in quella partita. Attenzione: la stessa squadra può comparire in più turni della stessa giornata, ma in un turno successivo al primo può apparire scritta in modo sbiadito/grigio invece che a colori: in quel caso quella partita NON conta per quella squadra (conta solo la sua apparizione a colori, in un turno precedente), quindi scartala e non includerla. Includi una sola voce per squadra: quella del turno in cui appare a colori/per esteso.
+In ogni riga le due squadre sono disposte come "trasferta a sinistra, casa a destra" (il logo di ciascuna squadra è sul bordo esterno vicino al proprio nome): usa questa disposizione per decidere "sede", a meno che l'immagine non indichi esplicitamente il contrario (es. una scritta "@", "vs" o un'etichetta casa/trasferta che dice altro).
+
+Per ogni squadra e per il suo avversario, indica SEMPRE sia la sigla a 3 lettere sia il nome per esteso, usando ESATTAMENTE una di queste 30 sigle NBA (non inventarne altre): ${legenda}.
+
+Rispondi SOLO con un JSON in questo formato esatto, senza altro testo: {"turni":[{"n":1,"data":"AAAA-MM-GG","ora":"HH:MM"}],"squadre":[{"sigla":"TOR","squadra":"Toronto Raptors","turno":1,"sede":"casa","siglaAvversario":"NOP","avversario":"New Orleans Pelicans"}]}`;
+    const result=await sample.json(prompt,{images:[file]});
+    const en=calEntry(S.giornata);
+    let countTurni=0;
+    if(result&&Array.isArray(result.turni)){
+      result.turni.forEach(x=>{
+        const n=+x.n;if(!n||!x.data||!x.ora)return;
+        const [y,mo,d]=String(x.data).split('-').map(Number),[hh,mi]=String(x.ora).split(':').map(Number);
+        if(!y||!mo||!d||isNaN(hh)||isNaN(mi))return;
+        const lockAt=romeLocalToUTC(y,mo,d,hh,mi).toISOString();
+        const existing=en.turni.find(t=>t.n===n);
+        if(existing)existing.lockAt=lockAt;else en.turni.push({n,lockAt,published:false});
+        countTurni++;
+      });
+      en.turni.sort((a,b)=>a.n-b.n);
+    }
+    const validCode=s=>{const c=String(s||'').trim().toUpperCase();return TEAM_COLORS[c]?c:null};
+    let triedSquadre=0,countSquadre=0;
+    if(result&&Array.isArray(result.squadre)){
+      triedSquadre=result.squadre.length;
+      const matchups={};
+      result.squadre.forEach(x=>{
+        const n=+x.turno;if(!n)return;
+        const code=validCode(x.sigla)||teamAbbrFromName(x.squadra);
+        if(!code)return;
+        const oppCode=validCode(x.siglaAvversario)||teamAbbrFromName(x.avversario);
+        matchups[code]={turno:n,home:/casa/i.test(x.sede||''),opp:oppCode||String(x.avversario||'').trim()};
+        countSquadre++;
+      });
+      if(countSquadre)en.matchups=matchups;
+    }
+    if(!countTurni&&!countSquadre)throw new Error('empty');
+    const parts=[countTurni?`${countTurni} turni`:'',countSquadre?`${countSquadre} squadre`:''].filter(Boolean).join(' e ');
+    ui.calMsg=`Letti ${parts} dalla foto.`;
+    if(triedSquadre&&!countSquadre)ui.calMsg+=' Non sono riuscito a riconoscere le squadre e gli avversari in modo affidabile: riprova con una foto più nitida/ravvicinata.';
+    else if(!triedSquadre)ui.calMsg+=' Non ho trovato informazioni su squadre e avversari in questa foto.';
+    ui.calMsg+=' Controlla i dettagli qui sotto.';
+  }catch(err){
+    ui.calMsg=err&&err.message==='upload'?'Foto non caricata, riprova.':"Foto caricata. Gli orari dei turni si aggiungono qui sotto; per gli avversari manda la stessa foto in chat.";
+  }
+  ui.calBusy=false;save();render();
+}
+/* ---------- lightbox: foto del calendario a schermo intero ---------- */
+document.getElementById('lightbox').addEventListener('click',()=>{
+  $('#lightbox').hidden=true;$('#lightboxImg').src='';
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('#lightbox').hidden){$('#lightbox').hidden=true;$('#lightboxImg').src=''}
+});
+document.addEventListener('paste',e=>{
+  if(e.target.id!=='paste')return;
+  if(AUTH.ready&&!AUTH.isOwner)return;
+  setTimeout(()=>{const ok=addFromText(e.target.value);ui.paste='';render();toast(ok?ui.msg:'Testo non riconosciuto')},30);
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='paste')ui.paste=e.target.value;
+  if(e.target.id==='lineupPaste')ui.lineupPaste=e.target.value;
+  if(e.target.id==='injuryPaste')ui.injuryPaste=e.target.value;
+  if(e.target.id==='numPaste')ui.numPaste=e.target.value;
+  if(e.target.id==='injuryFilter'){ui.injuryFilter=e.target.value;render()}
+  if(e.target.id==='faFilter'){ui.faFilter=e.target.value;const el=document.getElementById('faList');if(el)el.innerHTML=faRowsHtml(faFiltered(faList()))}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  const ownTeam=!AUTH.isOwner&&canEditTeam(ui.team)&&!lineupsLockedForUsers();
+  if(AUTH.ready&&!AUTH.isOwner&&!ownTeam&&(t.dataset.cap!==undefined||t.dataset.slot!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
+  if(AUTH.ready&&!AUTH.isOwner&&(t.dataset.cred!==undefined||t.dataset.coach!==undefined||t.dataset.tot!==undefined||t.dataset.turnoat!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
+  if(t.dataset.fapos!==undefined){
+    if(AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");return}
+    const f=faState(S),k=t.dataset.fapos,r=faBaseMap().get(k),base=r?FA_ROLES[r[2]]||'':'';
+    if(t.value===base)delete f.roles[k];else f.roles[k]=t.value;
+    save();render();return}
+  if(t.dataset.turnoat!==undefined){
+    const n=+t.dataset.turnoat,at=parseLocalInput(t.value),en=calEntry(S.giornata),turno=en.turni.find(x=>x.n===n);
+    if(turno&&at){turno.lockAt=at.toISOString();save();render();toast(`Orario del turno ${n} aggiornato`)}
+    return}
+  if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq).total;sq.captain=+t.dataset.cap;save();render();toastTotale(sq,prima);syncTeamFormation(ui.team);return}
+  if(t.dataset.cred!==undefined){S.credits[t.dataset.cred]=t.value===''?null:Number(t.value);save();render();return}
+  if(t.id==='teamA'){ui.trade.teamA=+t.value;ui.trade.selA=new Set();if(ui.trade.teamA===ui.trade.teamB){ui.trade.teamB=(ui.trade.teamA+1)%S.teams.length;ui.trade.selB=new Set()}ui.trade.warn=[];return render()}
+  if(t.id==='teamB'){ui.trade.teamB=+t.value;ui.trade.selB=new Set();if(ui.trade.teamB===ui.trade.teamA){ui.trade.teamA=(ui.trade.teamB+1)%S.teams.length;ui.trade.selA=new Set()}ui.trade.warn=[];return render()}
+  if(t.dataset.tsel){
+    const[side,ix]=t.dataset.tsel.split(':');const n=+ix;
+    const set=side==='A'?ui.trade.selA:ui.trade.selB;
+    if(set.has(n))set.delete(n);else set.add(n);
+    return render();
+  }
+  if(t.dataset.coach!==undefined){S.teams[+t.dataset.coach].coachPts=t.value===''?'':Number(t.value);save();render()}
+  else if(t.dataset.tot!==undefined){S.standings[t.dataset.tot]=Number(t.value)||0;save();render()}
+  else if(t.dataset.slot){
+    const [f,i]=t.dataset.slot.split(':');const team=S.teams[ui.team];const v=t.value;
+    const en=calEntry(S.giornata),totPrima=calcTeam(team).total;
+    if(f==='coach'){
+      if(!AUTH.isOwner&&en.frozen){toast("L'allenatore non può più cambiare per questa giornata");return}
+      team.coach=v;
+    }else{
+      if(!AUTH.isOwner&&en.frozen&&en.frozen[ui.team]&&!en.frozen[ui.team].pool.some(n=>norm(n)===norm(v))){
+        toast('Questo giocatore non faceva parte della rosa scelta prima del turno 1');return;
+      }
+      const next=lineupMove(team,f,+i,v,!AUTH.isOwner);
+      if(!next){toast('Spostamento non ammesso');render();return}
+      Object.assign(team,next);
+    }
+    save();render();toastTotale(team,totPrima);
+    syncTeamFormation(ui.team);
+  }
+});
+/* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','faFilter','faRole'];
+try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
+function start(saved){
+  HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
+  indexBox();render();
+  bootCloud();
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+// orologio: niente qui dipende da un click o da un dato nuovo, quindi senza questo timer il blocco
+// di un turno (o lo sblocco) non apparirebbe finché non succede qualcos'altro sulla pagina
+setInterval(()=>{
+  ensureRosterFreeze();
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#view'))return;
+  if(ui.tab==='squadre'||ui.tab==='calendario')render();
+},30000);
+
+/* ---------- cloud: identità amministratore + dati condivisi in tempo reale ---------- */
+async function bootCloud(){
+  if(typeof window.claude==='undefined'||!window.claude.use){
+    AUTH.ready=true;AUTH.isOwner=true;applyReadOnlyUI();renderRole();
+    return;
+  }
+  let user=null,db=null;
+  try{user=await claude.use('user')}catch(e){}
+  try{db=await claude.use('db')}catch(e){}
+  AUTH.ready=true;
+  try{AUTH.isOwner=user?!!(await user.isOwner()):true}catch(e){AUTH.isOwner=true}
+  REAL_IS_OWNER=AUTH.isOwner;
+  try{MY_ID=user?await user.id():null}catch(e){MY_ID=null}
+  MY_TEAM=window.FANTA.team;
+  applyReadOnlyUI();renderRole();
+  if(!db)return;
+  try{
+    db.doc('league/state').onSnapshot(snap=>{
+      if(!snap.exists){
+        AUTH.noData=!AUTH.isOwner;
+        if(AUTH.isOwner)pushState();
+        renderRole();
+        return;
+      }
+      AUTH.noData=false;
+      if(AUTH.isOwner&&!snap.metadata.external){renderRole();return}
+      const remote=clone(snap.data());
+      if(!remote||!remote.teams||remote.teams.length!==8)return;
+      const mioFa=S.fa;
+      S=remote;
+      S.fa=REAL_IS_OWNER?mioFa:clone(FA_REMOTE||{});faState(S);
+      S.teams.forEach(migrateTeam);
+      applyFormDocsToS();
+      faSyncRose();
+      indexBox();
+      render();
+    },()=>{});
+  }catch(e){}
+  try{
+    db.doc('league/fa').onSnapshot(snap=>{
+      if(!snap.exists||(REAL_IS_OWNER&&!snap.metadata.external))return;
+      FA_REMOTE=clone(snap.data());
+      S.fa=REAL_IS_OWNER?{...S.fa,...clone(FA_REMOTE)}:clone(FA_REMOTE);faState(S);
+      nbaApply();
+    },()=>{});
+  }catch(e){}
+  try{
+    db.collection('league').onSnapshot(qs=>{
+      const notte=[];let mosse=null;
+      qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data()});
+      NBA_LIVE=nbaParse(notte.sort((a,b)=>a[0]-b[0]).map(x=>x[1]));NBA_MOVES=nbaParseMoves(mosse);
+      nbaApply();
+    },()=>{});
+  }catch(e){}
+  try{
+    db.collection('formations').onSnapshot(qs=>{
+      const docs={};
+      qs.docs.forEach(d=>{if(d.exists)docs[d.id]=d.data()});
+      FORM_DOCS=docs;
+      FORM_READY=true;
+      applyFormDocsToS();
+      S.teams.forEach(migrateTeam);
+      indexBox();
+      renderRole();
+      render();
+    },()=>{});
+  }catch(e){}
+}
+function applyFormDocsToS(){
+  Object.keys(FORM_DOCS).forEach(id=>{
+    const d=FORM_DOCS[id];
+    if(!d||!S.teams[d.teamIndex]||id!=='t'+d.teamIndex)return;
+    const team=S.teams[d.teamIndex];
+    if(Array.isArray(d.starters)&&d.starters.length===team.starters.length)team.starters=d.starters.slice();
+    if(Array.isArray(d.bench))team.bench=d.bench.slice();
+    if(typeof d.coach==='string')team.coach=d.coach;
+    if(typeof d.captain==='number')team.captain=d.captain;
+  });
+}
+let formPushBusy={},formPushAgain={};
+function formDoc(i){const t=S.teams[i];return{teamIndex:i,starters:clone(t.starters),bench:clone(t.bench),coach:t.coach,captain:t.captain??0,updatedAt:new Date().toISOString()}}
+// dopo un cambio dell'amministratore a tutte le squadre: aggiorna anche le formazioni di chi ha scelto la squadra
+function syncAllFormations(){
+  if(!AUTH.isOwner||!(window.claude&&window.claude.use))return;
+  const righe=Object.entries(FORM_DOCS).filter(([,d])=>d&&S.teams[d.teamIndex]).map(([id,d])=>[id,formDoc(d.teamIndex)]);
+  righe.forEach(([id,d])=>{FORM_DOCS[id]=d});
+  if(righe.length)claude.use('db').then(db=>db&&righe.forEach(([id,d])=>db.doc('formations/'+id).set(d).catch(()=>toast('Formazione non salvata online, riprova')))).catch(()=>{});
+}
+async function syncTeamFormation(teamIndex){
+  if(typeof window.claude==='undefined'||!window.claude.use)return;
+  let targetId=null;
+  if(AUTH.isOwner){
+    targetId=Object.keys(FORM_DOCS).find(id=>FORM_DOCS[id]&&FORM_DOCS[id].teamIndex===teamIndex)||null;
+    if(!targetId)return;
+  }else{
+    if(MY_TEAM!==teamIndex||!MY_ID)return;
+    targetId=MY_ID;
+  }
+  const salvata=FORM_DOCS[targetId];
+  FORM_DOCS[targetId]=formDoc(teamIndex); // subito, così una rilettura non riporta la formazione di prima
+  if(formPushBusy[targetId]){formPushAgain[targetId]=true;return}
+  formPushBusy[targetId]=true;
+  try{
+    const db=await claude.use('db');
+    if(db)await db.doc('formations/'+targetId).set(FORM_DOCS[targetId]);
+  }catch(e){
+    if(salvata){FORM_DOCS[targetId]=salvata;applyFormDocsToS();render()}
+    toast('Cambio non salvato: gli altri non lo vedono. Riprova o chiedi all\'amministratore');
+  }
+  formPushBusy[targetId]=false;
+  if(formPushAgain[targetId]){formPushAgain[targetId]=false;syncTeamFormation(teamIndex)}
+}
+async function caricaUtenti(){
+  if(ui.utentiBusy)return;ui.utentiBusy=true;
+  try{ui.utenti=await window.FANTA.utenti.elenco();ui.utentiErr=''}catch(e){ui.utentiErr='Elenco non disponibile.'}
+  ui.utentiBusy=false;render();
+}
+function cardUtenti(){
+  if(!AUTH.isOwner)return '';
+  if(!ui.utenti&&!ui.utentiBusy&&!ui.utentiErr)setTimeout(caricaUtenti,0);
+  const opz=sel=>'<option value="">Nessuna squadra</option>'+S.teams.map((x,j)=>`<option value="${j}"${sel===j?' selected':''}>${esc(x.name)}</option>`).join('');
+  const u=ui.utenti||[];
+  const senza=S.teams.filter((x,i)=>!u.some(r=>r.team===i)).map(x=>esc(x.name));
+  const righe=u.map((r,i)=>`<div class="li"><div class="pos">${i+1}</div><div class="nm" style="min-width:0">${esc(r.email)}${r.is_admin?'<div class="det">amministratore</div>':''}
+    <div class="row" style="margin-top:6px"><select class="grow" data-uteam="${esc(r.email)}" aria-label="Squadra di ${esc(r.email)}">${opz(r.team)}</select>${r.email===window.FANTA.email?'':`<button class="danger" data-udel="${esc(r.email)}">${ui.udel===r.email?'Conferma':'Rimuovi'}</button>`}</div></div><div></div></div>`).join('');
+  return `<section class="card"><h2>Chi può entrare</h2>
+    <p class="sub">Solo questi indirizzi, entrando con Google, vedono la lega. Ognuno cambia solo la formazione della sua squadra; tu tutto.</p>
+    ${ui.utentiErr?`<p class="sub">${esc(ui.utentiErr)}</p>`:!ui.utenti?'<p class="sub">Carico l\'elenco…</p>':righe}
+    ${ui.utenti&&senza.length?`<p class="sub" style="margin-top:8px">Squadre ancora senza e-mail: ${senza.join(', ')}.</p>`:''}
+    <div class="row" style="margin-top:8px"><input id="nuovaEmail" class="grow" type="email" inputmode="email" autocapitalize="off" autocomplete="off" placeholder="nuova e-mail" value="${esc(ui.nuovaEmail||'')}" aria-label="Nuova e-mail"></div>
+    <div class="row" style="margin-top:8px"><select id="nuovaSquadra" class="grow" aria-label="Squadra della nuova e-mail">${opz(ui.nuovaSquadra??null)}</select><button id="addUtente" class="primary">Aggiungi</button></div>
+  </section>`;
+}
+async function aggiungiUtente(){
+  const mail=($('#nuovaEmail').value||'').trim().toLowerCase(),v=$('#nuovaSquadra').value;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){toast('Scrivi un indirizzo e-mail valido');return}
+  try{await window.FANTA.utenti.salva(mail,v===''?null:+v);ui.nuovaEmail='';ui.nuovaSquadra=null;toast('Aggiunto: '+mail);ui.utenti=null;caricaUtenti()}
+  catch(e){toast('Non salvato, riprova')}
+}
+async function cambiaSquadraUtente(mail,v){
+  try{await window.FANTA.utenti.salva(mail,v===''?null:+v);toast('Squadra aggiornata')}catch(e){toast('Non salvato, riprova')}
+  ui.utenti=null;caricaUtenti();
+}
+async function rimuoviUtente(mail){
+  if(ui.udel!==mail){ui.udel=mail;render();return}
+  ui.udel=null;
+  try{await window.FANTA.utenti.togli(mail);toast('Rimosso')}catch(e){toast('Non riuscito, riprova')}
+  ui.utenti=null;caricaUtenti();
+}
+document.addEventListener('input',e=>{if(e.target.id==='nuovaEmail')ui.nuovaEmail=e.target.value});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='nuovaSquadra')ui.nuovaSquadra=t.value===''?null:+t.value;
+  else if(t.dataset.uteam!==undefined&&AUTH.isOwner)cambiaSquadraUtente(t.dataset.uteam,t.value);
+});
+function togglePreviewGuest(){
+  if(!REAL_IS_OWNER)return; // solo il vero amministratore può provare questa vista, ed è sempre reversibile
+  AUTH.isOwner=!AUTH.isOwner;
+  applyReadOnlyUI();renderRole();render();
+}
