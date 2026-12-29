@@ -936,14 +936,36 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['giornata','Giornata'],['calendario','Calendario'],['squadre','Squadre'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
+const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Squadre'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
 function renderNav(){
-  const tabs=(AUTH.ready&&!AUTH.isOwner)?TABS.filter(([k])=>k!=='altro'&&k!=='scambi'):TABS;
+  const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
   $('#gday').textContent='Giornata '+S.giornata;
 }
 function nPlayers(){const a=S.box.length,d=S.box.filter(p=>p.dnp).length;return{a,d,played:a-d}}
 
+const SOLO_ADMIN=['giornata','scambi','altro'];
+// scheda Voti: solo l'immagine dei voti, rifatta quando cambia qualcosa che vi compare
+function chiaveVoti(){
+  return JSON.stringify([S.giornata,window.innerWidth>=800,S.teams.map(t=>[t.name,calcTeam(t).rows.map(r=>[r.kind,r.name,r.val,r.c.status,r.c.bonus||0]),(S.rose[t.name]||[]).map(p=>[p.n,p.t,p.num])])]);
+}
+async function preparaVoti(chiave){
+  try{
+    const cv=await imgVoti(null,window.innerWidth<800);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    const vecchia=ui.votiUrl;
+    ui.votiUrl=URL.createObjectURL(blob);ui.votiErr='';
+    if(vecchia)setTimeout(()=>URL.revokeObjectURL(vecchia),2000);
+  }catch(e){ui.votiErr="Non riesco a creare l'immagine dei voti: ricarica la pagina."}
+  ui.votiBusy=false;ui.votiChiave=chiave;
+  if(ui.tab==='voti')render();
+}
+function viewVoti(){
+  const k=chiaveVoti();
+  if(k!==ui.votiChiave&&!ui.votiBusy){ui.votiBusy=true;setTimeout(()=>preparaVoti(k),0)}
+  if(!ui.votiUrl)return `<section class="card"><p class="sub">${ui.votiErr?esc(ui.votiErr):"Preparo l'immagine dei voti…"}</p></section>`;
+  return `<img class="voti" src="${ui.votiUrl}" alt="Voti di tutte le squadre, giornata ${S.giornata}">`;
+}
 function viewGiornata(){
   const res=dayResults().sort((a,b)=>b.total-a.total);
   const n=nPlayers();
@@ -1463,10 +1485,11 @@ function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
   });
   return H;
 }
-async function imgVoti(only){
+async function imgVoti(only,stretta){
   await fonts();
   const teams=only!=null?[only]:S.teams.map((_,i)=>i);
-  const cols=only!=null?1:2,W=1080,gap=16,pad=24,bw=(W-pad*2-gap*(cols-1))/cols;
+  const una=only!=null||stretta;
+  const cols=una?1:2,W=1080,gap=stretta?12:16,pad=stretta?12:24,bw=(W-pad*2-gap*(cols-1))/cols;
   const cts=teams.map(i=>calcTeam(S.teams[i]));
   const jerseyImgs={};
   await Promise.all(teams.map(async(ti,k)=>{
@@ -1476,10 +1499,10 @@ async function imgVoti(only){
   const rowsN=Math.ceil(teams.length/cols);
   let H=pad+70;const ys=[];for(let r=0;r<rowsN;r++){let m=0;for(let c=0;c<cols;c++){const k=r*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
   H+=pad-gap+10;
-  const w=only!=null?560:W;const bw2=only!=null?w-pad*2:bw;
+  const w=only!=null?560:stretta?420:W;const bw2=una?w-pad*2:bw;
   const [cv,x]=mk(w,H);
-  txt(x,'FantaNBA · Voti giornata '+S.giornata,pad,pad+18,'700 28px '+FD,CV.hdrInk);
-  txt(x,'C capitano ×2 · R riserva ×½ · ALL allenatore · n.e. non entrato',pad,pad+48,'400 13px '+FB,CV.hdrMut);
+  txt(x,'FantaNBA · Voti giornata '+S.giornata,pad,pad+18,'700 '+(stretta?22:28)+'px '+FD,CV.hdrInk);
+  txt(x,'C capitano ×2 · R riserva ×½ · ALL allenatore · n.e. non entrato',pad,pad+48,'400 '+(stretta?11:13)+'px '+FB,CV.hdrMut);
   teams.forEach((ti,k)=>{teamBlock(x,S.teams[ti],cts[k],pad+(k%cols)*(bw2+gap),ys[Math.floor(k/cols)],bw2,jerseyImgs)});
   return cv;
 }
@@ -1743,7 +1766,7 @@ function viewInfortuni(){
 }
 function viewAltro(){
   const previewCard=REAL_IS_OWNER?`<section class="card"><h2>Anteprima</h2>
-    <p class="sub">Guarda l'app come la vede un utente normale: puoi cambiare solo la tua squadra, senza le schede Dati e Scambi. Torni amministratore col pulsante che compare in alto.</p>
+    <p class="sub">Guarda l'app come la vede un utente normale: puoi cambiare solo la tua squadra, senza le schede Giornata, Scambi e Dati. Torni amministratore col pulsante che compare in alto.</p>
     <button id="previewGuestBtn">Prova come utente normale</button>
   </section>`:'';
   return `${cardUtenti()}${previewCard}<section class="card"><h2>Copia di sicurezza</h2>
@@ -1763,11 +1786,11 @@ function viewAltro(){
 }
 
 function render(){
-  if((ui.tab==='altro'||ui.tab==='scambi')&&AUTH.ready&&!AUTH.isOwner)ui.tab='giornata';
+  if(!AUTH.isOwner&&SOLO_ADMIN.includes(ui.tab))ui.tab='voti';
   fixTeamCodes();
   ensureRosterFreeze();
   renderNav();
-  const v={giornata:viewGiornata,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
+  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter')?fe.id:null;
