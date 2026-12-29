@@ -154,8 +154,15 @@ function ensureRosterFreeze(){
   const t1=turno1(),futuro=!!t1&&Date.now()<new Date(t1.lockAt).getTime();
   if(en.frozen){if(futuro){delete en.frozen;save()}return}
   if(!t1||futuro)return;
+  // di norma la congela il database appena inizia il turno 1; questo è solo il paracadute se non lo fa
+  if(Date.now()<new Date(t1.lockAt).getTime()+150000)return;
   en.frozen=S.teams.map(x=>({pool:[...x.starters,...x.bench],coach:x.coach}));
   save();
+}
+// se l'amministratore corregge una formazione dopo il turno 1, è quella la rosa che l'utente può riordinare
+function riallinea(i){
+  const en=calEntry(S.giornata),t=S.teams[i];
+  if(AUTH.isOwner&&en.frozenDb&&en.frozen&&en.frozen[i])en.frozen[i]={pool:[...t.starters,...t.bench],coach:t.coach};
 }
 function renderRole(){
   const el=$('#rolebar');if(!el)return;
@@ -1952,7 +1959,7 @@ document.addEventListener('click',async e=>{
       const txt=$('#lineupPaste').value;
       if(!txt.trim()){toast('Incolla prima il testo delle formazioni');return}
       const msg=applyLineups(txt);
-      S.teams.forEach(migrateTeam);
+      S.teams.forEach(migrateTeam);S.teams.forEach((t,i)=>riallinea(i));
       ui.lineupMsg=msg;ui.lineupPaste='';save();syncAllFormations();render();toast('Formazioni applicate');return}
     case 'applyInjuries':{
       const txt=$('#injuryPaste').value;
@@ -2133,7 +2140,7 @@ document.addEventListener('change',e=>{
       if(!next){toast('Spostamento non ammesso');render();return}
       Object.assign(team,next);
     }
-    save();render();toastTotale(team,totPrima);
+    riallinea(ui.team);save();render();toastTotale(team,totPrima);
     syncTeamFormation(ui.team);
   }
 });
