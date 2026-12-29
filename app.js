@@ -926,10 +926,8 @@ function faRowsHtml(list){
 function viewSvincolati(){
   const all=faList(),senza=all.filter(e=>!e.r).length;
   const chips=[['','Tutti'],['CENTRI','Centri'],['ALI','Ali'],['GUARDIE','Guardie'],['none',`Senza ruolo (${senza})`]];
-  const fino=[...NBA_LIVE.values()].reduce((a,r)=>r.fino>a?r.fino:a,'')||FA_CUTOFF;
   return`<section class="card"><div class="row"><h2 class="grow">Svincolati (${all.length})</h2><button id="faDl">Scarica lista</button></div>
-    <p class="sub">Giocatori NBA che non sono in nessuna rosa. Valore = fantapunti veri a partita: media con il nostro punteggio × quota di partite della sua squadra in cui ha giocato (media 20 giocandone metà = 10), minimo 1. Si aggiorna da solo ogni mattina e a ogni boxscore caricato. Partite contate fino al ${fino.slice(8,10)}/${fino.slice(5,7)}.</p>
-    <input id="faFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca tra gli svincolati" value="${esc(ui.faFilter||'')}" style="margin-bottom:8px">
+    <input id="faFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca tra gli svincolati" value="${esc(ui.faFilter||'')}" style="margin:10px 0 8px">
     <div class="chips fa-chips">${chips.map(([v,l])=>`<button class="chip" data-farole="${v}" aria-pressed="${(ui.faRole||'')===v}">${l}</button>`).join('')}</div>
     <div id="faList">${faRowsHtml(faFiltered(all))}</div>
   </section>`;
@@ -1214,19 +1212,20 @@ function viewSquadre(){
 
 function viewClassifica(){
   const res=dayResults();const hasDay=S.box.length>0;
+  const corr=AUTH.isOwner&&ui.editTot;
   const L=standingsList();
   const lpOf=n=>res.find(r=>r.name===n).lp;
   const hist=(S.history||[]).slice().reverse();
   const dres=res.slice().sort((x,y)=>y.total-x.total);
   const dayCard=`<section class="card"><div class="row"><h2 class="grow">Classifica di giornata ${S.giornata}</h2>${hasDay?'<button id="exDay">Immagine</button>':''}</div>
-    <p class="sub">${hasDay?'Punti fantasy e punti classifica assegnati. Si aggiorna con il boxscore caricato.':'Carica un boxscore nella scheda Giornata per vedere la classifica.'}</p>
+    <p class="sub">${hasDay?'Punti fantasy e punti classifica assegnati. Si aggiorna con il boxscore caricato.':AUTH.isOwner?'Carica un boxscore nella scheda Giornata per vedere la classifica.':'La classifica di giornata compare quando ci sono i voti.'}</p>
     ${hasDay?`<div class="list">${dres.map(r=>`<div class="li" data-open="${S.teams.findIndex(t=>t.name===r.name)}" style="cursor:pointer"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div><div><div class="pts num">${fmt(r.total)}</div><div class="lp">+${r.lp} class.</div></div></div>`).join('')}</div>`:''}
   </section>`;
   return dayCard+`<section class="card">
-    <div class="row"><h2 class="grow">Classifica generale</h2><button id="exClass2">Immagine</button><button id="editTot" class="${ui.editTot?'primary':''}">${ui.editTot?'Fatto':'Correggi totali'}</button></div>
+    <div class="row"><h2 class="grow">Classifica generale</h2><button id="exClass2">Immagine</button>${AUTH.isOwner?`<button id="editTot" class="${corr?'primary':''}">${corr?'Fatto':'Correggi totali'}</button>`:''}</div>
     <p class="sub">Dopo la giornata ${S.giornata-1}.${hasDay?' In verde i punti che porta la giornata '+S.giornata+' se la chiudi ora.':''}</p>
     <div class="list">${L.map(r=>`<div class="li"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div>
-      <div>${ui.editTot?`<input type="number" inputmode="numeric" style="width:84px" data-tot="${esc(r.name)}" value="${r.pts}" aria-label="Totale ${esc(r.name)}">`:`<div class="pts num">${r.pts}</div>${hasDay?`<div class="lp">+${lpOf(r.name)}</div>`:''}`}</div></div>`).join('')}</div>
+      <div>${corr?`<input type="number" inputmode="numeric" style="width:84px" data-tot="${esc(r.name)}" value="${r.pts}" aria-label="Totale ${esc(r.name)}">`:`<div class="pts num">${r.pts}</div>${hasDay?`<div class="lp">+${lpOf(r.name)}</div>`:''}`}</div></div>`).join('')}</div>
   </section>
   <section class="card"><h2>Storico giornate</h2>
     ${hist.length?hist.map(h=>`<details class="hist"><summary>Giornata ${h.giornata} · vince ${esc(h.rows[0].name)} (${fmt(h.rows[0].total)})</summary>
@@ -1391,9 +1390,10 @@ function viewRose(){
   const chips=`<div class="chips">${S.teams.map((x,i)=>`<button class="chip" data-teamr="${i}" aria-pressed="${i===ui.teamR}">${esc(x.name)}</button>`).join('')}</div>`;
   const spent=r.reduce((a,x)=>a+(Number(x.p)||0),0);
   const cred=S.credits[t.name];
+  const mod=AUTH.isOwner&&ui.editRose;
   const body=SECS.map(([k,l])=>{const rows=r.map((x,ix)=>[x,ix]).filter(([x])=>x.s===k).sort((a,b)=>byName(a[0],b[0]));return rows.length?`<div class="grp eyebrow">${l}</div>`+rows.map(([x,ix])=>
-    ui.editP===ix?pForm(x,false):`<div class="slot"><div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}</div></div>
-    <div class="row" style="flex-wrap:nowrap"><div class="pts num" style="font-size:16px">${x.p??''}</div>${ui.editRose?`<button data-editp="${ix}" aria-label="Modifica ${esc(x.n)}">Modifica</button>`:''}</div></div>`).join(''):''}).join('');
+    mod&&ui.editP===ix?pForm(x,false):`<div class="slot"><div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}</div></div>
+    <div class="row" style="flex-wrap:nowrap"><div class="pts num" style="font-size:16px">${x.p??''}</div>${mod?`<button data-editp="${ix}" aria-label="Modifica ${esc(x.n)}">Modifica</button>`:''}</div></div>`).join(''):''}).join('');
   const numOpen=ui.numMsg?' open':'';
   const numHtml=`<details class="card lineupBox"${numOpen}>
     <summary>Numeri di maglia (per le iconcine casacca)</summary>
@@ -1402,10 +1402,10 @@ function viewRose(){
     <div class="row" style="margin-top:8px"><button class="primary grow" id="applyNumbers">Importa numeri</button></div>
     ${ui.numMsg?`<div class="status" style="white-space:pre-line">${esc(ui.numMsg)}</div>`:''}
   </details>`;
-  return numHtml+chips+`<section class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2><button id="exRose" aria-label="Esporta immagine">Immagine</button><button id="editRose" class="${ui.editRose?'primary':''}">${ui.editRose?'Fatto':'Modifica rosa'}</button></div>
+  return (AUTH.isOwner?numHtml:'')+chips+`<section class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2><button id="exRose" aria-label="Esporta immagine">Immagine</button>${AUTH.isOwner?`<button id="editRose" class="${mod?'primary':''}">${mod?'Fatto':'Modifica rosa'}</button>`:''}</div>
     <p class="sub" style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${r.length} in rosa · ${spent} crediti spesi ·
-      ${ui.editRose?`<span style="display:inline-flex;align-items:center;gap:6px">residui <input type="number" inputmode="numeric" style="width:70px;padding:4px 8px" data-cred="${esc(t.name)}" value="${cred??''}" aria-label="Crediti residui ${esc(t.name)}"></span>`:(cred!=null?cred+' residui':'')}</p>${body}
-    ${ui.editRose?(ui.editP==='new'?`<div class="grp eyebrow">Nuovo giocatore</div>`+pForm({s:'GUARDIE'},true):`<div style="margin-top:12px"><button id="addP" class="primary">Aggiungi giocatore</button></div>`):''}
+      ${mod?`<span style="display:inline-flex;align-items:center;gap:6px">residui <input type="number" inputmode="numeric" style="width:70px;padding:4px 8px" data-cred="${esc(t.name)}" value="${cred??''}" aria-label="Crediti residui ${esc(t.name)}"></span>`:(cred!=null?cred+' residui':'')}</p>${body}
+    ${mod?(ui.editP==='new'?`<div class="grp eyebrow">Nuovo giocatore</div>`+pForm({s:'GUARDIE'},true):`<div style="margin-top:12px"><button id="addP" class="primary">Aggiungi giocatore</button></div>`):''}
   </section>`;
 }
 
@@ -1753,10 +1753,9 @@ function viewInfortuni(){
     </div>`;
   }).join('');
   return `<section class="card"><h2>Injury report</h2>
-    <p class="sub">Si aggiorna da solo in background da <code>cbssports.com/nba/injuries</code>, qualche volta al giorno. Se vuoi forzare un aggiornamento subito, mandami qui in chat il link e ti preparo il testo da incollare qui sotto: "Importa" sostituisce l'elenco.</p>
-    <textarea id="injuryPaste" placeholder="Incolla qui l'elenco infortuni…" aria-label="Injury report da incollare">${esc(ui.injuryPaste||'')}</textarea>
+    ${AUTH.isOwner?`<textarea id="injuryPaste" placeholder="Incolla qui l'elenco infortuni…" aria-label="Injury report da incollare">${esc(ui.injuryPaste||'')}</textarea>
     <div class="row" style="margin-top:8px"><button class="primary grow" id="applyInjuries">Importa</button><button id="clearInjuries" class="danger">Svuota</button></div>
-    ${ui.injuryMsg?`<div class="status" style="white-space:pre-line">${esc(ui.injuryMsg)}</div>`:''}
+    ${ui.injuryMsg?`<div class="status" style="white-space:pre-line">${esc(ui.injuryMsg)}</div>`:''}`:''}
     ${S.injuriesUpdated?`<p class="sub" style="margin-top:8px">Ultimo aggiornamento${S.injuriesAuto?' automatico':' manuale'}: ${esc(S.injuriesUpdated)}</p>`:''}
   </section>
   <section class="card"><h2>Elenco (${filtered.length}${q&&filtered.length!==S.injuries.length?' di '+S.injuries.length:''})</h2>
