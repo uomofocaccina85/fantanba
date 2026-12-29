@@ -936,7 +936,7 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Squadre'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
+const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
@@ -1726,7 +1726,7 @@ function viewScambi(){
     <div class="grp eyebrow">${esc(names[tb])} cede</div>
     ${rowsFor(tb,'B')}
     <div class="row" style="margin-top:12px"><button class="primary grow" id="doTrade" ${(ui.trade.selA.size||ui.trade.selB.size)?'':'disabled'}>Esegui scambio</button></div>
-    ${warn.length?`<div class="warnbox">Attenzione, erano in formazione e vanno sostituiti nella scheda Squadre: ${esc(warn.join(', '))}.</div>`:''}
+    ${warn.length?`<div class="warnbox">Attenzione, erano in formazione e vanno sostituiti nella scheda Formazioni: ${esc(warn.join(', '))}.</div>`:''}
     ${S.lastTrade?`<div style="margin-top:10px"><button id="undoTrade" class="ghost">Annulla ultimo scambio</button></div>`:''}
   </section>`;
 }
