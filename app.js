@@ -1858,13 +1858,38 @@ function newsTable(){
     .filter(({x,i})=>!q||[x.p,x.sq,x.h,i!=null?S.teams[i].name:''].some(v=>norm(v||'').includes(q)))
     .map(({x,i})=>{
       const chi=i!=null?`<span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:'';
-      const titolo=/^https:\/\/www\.nbcsports\.com\//.test(x.u)?`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.h)}</a>`:esc(x.h);
-      const sotto=[quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · ');
-      return `<tr><td><div class="nnome">${esc(x.p||'—')}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${titolo}<div class="det">${esc(sotto)}</div></td></tr>`;
+      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · '))}</span>`;
+      const testo=NBC_URL.test(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`:esc(x.h)+sotto;
+      return `<tr><td><div class="nnome">${esc(x.p||'—')}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${testo}</td></tr>`;
     });
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
+/* lettore: la pagina di NBC dentro l'app. Senza allow-top-navigation non può portare via l'app */
+const NBC_URL=/^https:\/\/www\.nbcsports\.com\//;
+function apriNotizia(u,chi){
+  if(!NBC_URL.test(u))return;
+  const attesa=document.createElement('p');attesa.textContent='Carico la notizia…';
+  const f=document.createElement('iframe');
+  f.title='Notizia di NBC Sports';
+  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+  f.src=u;
+  $('#lettoreCorpo').replaceChildren(attesa,f);
+  $('#lettoreTitolo').textContent=chi;
+  $('#lettoreFuori').href=u;
+  $('#lettore').hidden=false;
+  document.body.style.overflow='hidden';
+  history.pushState({fantaNews:1},''); // così il tasto indietro del telefono chiude il lettore
+}
+function chiudiNotizia(daIndietro){
+  if($('#lettore').hidden)return;
+  $('#lettore').hidden=true;
+  $('#lettoreCorpo').replaceChildren();
+  document.body.style.overflow='';
+  if(!daIndietro&&history.state&&history.state.fantaNews)history.back();
+}
+window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaNews))chiudiNotizia(true)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')chiudiNotizia()});
 function viewNews(){
   return `<section class="card"><h2>News NBA</h2>
     <p class="sub">${NEWS&&NEWS.at?'Ultima novità: '+esc(quandoNews(NEWS.at))+' · ':''}fonte NBC Sports</p>
@@ -1921,6 +1946,8 @@ document.addEventListener('click',async e=>{
     $('#lightboxImg').src=b.dataset.lightbox;$('#lightbox').hidden=false;return;
   }
   if(b.dataset.tab)return go(b.dataset.tab);
+  if(b.dataset.news!==undefined)return apriNotizia(b.dataset.news,b.dataset.chi);
+  if(b.id==='lettoreChiudi')return chiudiNotizia();
   if(b.dataset.farole!==undefined){ui.faRole=b.dataset.farole;return render()}
   if(b.dataset.open!==undefined&&!b.matches('button')){ui.team=+b.dataset.open;return go('squadre')}
   if(b.dataset.team!==undefined){ui.team=+b.dataset.team;ui.edit=false;return render()}
