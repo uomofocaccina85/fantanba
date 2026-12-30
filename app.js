@@ -1343,10 +1343,9 @@ function toccoCampana(){
 function vaiDaAvviso(v){
   v=String(v||'');
   if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
-    const s=v.slice(5),i=s.indexOf(' '),u=i<0?s:s.slice(0,i);
+    const s=v.slice(5),i=s.indexOf(' ');
     ui.newsVista='preferiti';go('news');
-    if(!NBC_URL.test(u))return chiudiNotizia(); // theScore non si apre dentro l'app
-    return apriNotizia(u,i<0?'News NBA':s.slice(i+1));
+    return apriNotizia(i<0?s:s.slice(0,i),i<0?'News NBA':s.slice(i+1));
   }
   if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}
 }
@@ -2007,7 +2006,6 @@ function prefAvviso(){
 }
 // NBC ha un giocatore per notizia; un titolo di theScore può citarne più d'uno, o nessuno
 const giocatoriDi=x=>x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[]);
-const SCORE_URL=/^https:\/\/www\.thescore\.com\//;
 function newsTable(mie){
   const tutte=((NEWS&&NEWS.items)||[]).filter(x=>!mie||giocatoriDi(x).some(n=>PREF.has(faKey(n))));
   if(!tutte.length)return mie?'<p class="sub">Nessuna notizia recente sui tuoi preferiti.</p>':'<p class="sub">Le notizie non sono ancora arrivate.</p>';
@@ -2020,12 +2018,8 @@ function newsTable(mie){
     .filter(x=>!q||[x.sq,x.h,...giocatoriDi(x).flatMap(n=>[n,fanta(n)])].some(v=>norm(v||'').includes(q)))
     .map(x=>{
       const daScore=x.f==='ts';
-      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo,daScore?'theScore ↗':'NBC'].filter(Boolean).join(' · '))}</span>`;
-      const titolo=`<span class="ntit">${esc(x.h)}</span>${sotto}`;
-      // NBC si legge dentro l'app; theScore si apre sul suo sito
-      const testo=daScore
-        ?(SCORE_URL.test(x.u)?`<a class="nlink" href="${esc(x.u)}" target="_blank" rel="noopener">${titolo}</a>`:esc(x.h)+sotto)
-        :(NBC_URL.test(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}">${titolo}</button>`:esc(x.h)+sotto);
+      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo,daScore?'theScore':'NBC'].filter(Boolean).join(' · '))}</span>`;
+      const testo=sitoNews(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`:esc(x.h)+sotto;
       // la sigla della squadra NBA sta col primo giocatore, ogni giocatore ha la sua squadra del fanta
       const nomi=giocatoriDi(x);
       const chi=(nomi.length?nomi:['']).map((n,j)=>{
@@ -2037,19 +2031,20 @@ function newsTable(mie){
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
-/* lettore: la pagina di NBC dentro l'app, con i suoi script spenti: niente banner dei cookie,
-   tracciamento o pubblicità. Senza allow-top-navigation non può portare via l'app */
-const NBC_URL=/^https:\/\/www\.nbcsports\.com\//;
+/* lettore: la pagina di NBC o di theScore dentro l'app, con i suoi script spenti: niente banner dei
+   cookie, tracciamento o pubblicità. La cornice non può aprire finestre né portare via l'app */
+const NBC_URL=/^https:\/\/www\.nbcsports\.com\//,SCORE_URL=/^https:\/\/www\.thescore\.com\//;
+const sitoNews=u=>NBC_URL.test(u)?'NBC':SCORE_URL.test(u)?'theScore':'';
 function apriNotizia(u,chi){
-  if(!NBC_URL.test(u))return;
+  const sito=sitoNews(u);if(!sito)return;
   const attesa=document.createElement('p');attesa.textContent='Carico la notizia…';
   const f=document.createElement('iframe');
-  f.title='Notizia di NBC Sports';
-  f.setAttribute('sandbox','allow-same-origin allow-popups allow-popups-to-escape-sandbox'); // senza allow-scripts
+  f.title='Notizia di '+sito;
+  f.setAttribute('sandbox','allow-same-origin'); // senza allow-scripts né allow-popups
   f.src=u;
   $('#lettoreCorpo').replaceChildren(attesa,f);
   $('#lettoreTitolo').textContent=chi;
-  $('#lettoreFuori').href=u;
+  $('#lettoreFonte').textContent=sito;
   const chiuso=$('#lettore').hidden;
   $('#lettore').hidden=false;
   document.body.style.overflow='hidden';

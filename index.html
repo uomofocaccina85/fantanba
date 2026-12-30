@@ -89,14 +89,13 @@ button.ghost{background:transparent}
 .ntbl th:first-child{width:37%}
 .itbl.ntbl td{white-space:normal;color:var(--ink);overflow-wrap:anywhere}
 .ntbl button.nlink{display:block;width:100%;text-align:left;border:0;background:none;padding:0;min-height:44px;border-radius:0}
-.ntbl a.nlink{display:block;min-height:44px;color:inherit;text-decoration:none}
 .ntbl td .nsq+.nnome{margin-top:8px}
 .nlink .ntit{display:block;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
 .nlink .det{display:block;font-weight:400}
 .lettore{position:fixed;inset:0;z-index:60;background:var(--surface);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .lettore-barra{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
 .lettore-barra strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lettore-barra a{color:var(--muted);font-size:12.5px;padding:12px 0 12px 8px;white-space:nowrap}
+.lettore-barra span{color:var(--muted);font-size:12.5px;padding:12px 0 12px 8px;white-space:nowrap}
 .lettore-corpo{flex:1;position:relative;overflow:auto;-webkit-overflow-scrolling:touch;background:#fff}
 .lettore-corpo p{margin:0;padding:16px;color:#5d6580}
 .lettore-corpo iframe{position:absolute;top:0;left:0;width:1px;min-width:100%;height:100%;border:0;background:#fff}
@@ -265,7 +264,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 <div id="toast" class="toast" hidden></div>
 <div id="lightbox" class="lightbox" hidden><img id="lightboxImg" src="" alt="Foto calendario turni a schermo intero"></div>
 <div id="lettore" class="lettore" hidden role="dialog" aria-modal="true" aria-label="Notizia">
-  <div class="lettore-barra"><button id="lettoreChiudi">‹ News</button><strong id="lettoreTitolo"></strong><a id="lettoreFuori" target="_blank" rel="noopener">NBC ↗</a></div>
+  <div class="lettore-barra"><button id="lettoreChiudi">‹ News</button><strong id="lettoreTitolo"></strong><span id="lettoreFonte"></span></div>
   <div class="lettore-corpo" id="lettoreCorpo"></div>
 </div>
 <div class="gate" id="gate"><div class="gate-box">
@@ -293,7 +292,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=d0d380d3ff"></script>
-<script src="boot.js?v=d0d380d3ff"></script>
+<script src="config.js?v=34497f74ba"></script>
+<script src="boot.js?v=34497f74ba"></script>
 </body>
 </html>
