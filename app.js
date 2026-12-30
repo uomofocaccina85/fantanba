@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
@@ -499,12 +499,13 @@ async function pushState(){
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
 
 /* ---------- voti in diretta: dati presi dai boxscore di «Partite» ---------- */
-// Valgono solo per chi non è ancora in un boxscore caricato, nei turni iniziati e senza voti pubblicati.
-// Servono solo a essere mostrati: classifica e chiusura della giornata contano i boxscore caricati.
+// Valgono solo per chi non è ancora in un boxscore salvato, nei turni iniziati (anche già pubblicati).
+// In diretta servono solo a essere mostrati; alla chiusura di un turno o della giornata vengono salvati
+// nel boxscore (vedi votiSalva) e da lì contano per classifica e blocchi.
 const LV={giornata:0,giorni:new Map(),box:new Map(),stat:new Map(),coach:{},firma:'',timer:null,busy:false};
-function lvValido(e){ // il turno è ancora senza voti e la partita di quella squadra non è stata caricata
+function lvValido(e){ // la partita di quella squadra non è ancora in un boxscore salvato
   if(!e||LV.giornata!==S.giornata||(S.gameResults||{})[e.sq])return false;
-  const t=turniOf(S.giornata).find(x=>x.n===e.turno);return!!t&&!t.published;
+  return turniOf(S.giornata).some(x=>x.n===e.turno);
 }
 function lvGiocatore(name){const e=name?LV.stat.get(faKey(name)):null;return lvValido(e)?e:null}
 function lvAllenatore(t){
@@ -620,7 +621,9 @@ function addFromText(txt){
   save();return true;
 }
 function mergeBox(list,replace){
-  const base=replace?[]:S.box.slice();
+  // un boxscore caricato a mano vale più dei voti salvati dalle partite: li sostituisce
+  const aMano=new Set(list.filter(p=>!p.espn).map(p=>faKey(p.n)));
+  const base=replace?[]:S.box.filter(p=>!(p.espn&&aMano.has(faKey(p.n))));
   const seen=new Set(base.map(p=>norm(p.n)));
   let added=0;
   list.forEach(p=>{const k=norm(p.n);if(!seen.has(k)){seen.add(k);base.push(p);added++}});
@@ -767,8 +770,13 @@ function faTrack(list,date){
     if(p.dnp)return;
     const k=faKey(p.n);if(!k||visti.has(k))return; // in una stessa pagina o file un giocatore ha una sola partita
     visti.add(k);
-    const h=faHash([p.mp,p.pts,p.reb,p.ast,p.stl,p.blk,p.tov,p.pf].join(','));
-    if(f.undo&&f.undo[k]&&f.undo[k][h]!==undefined)return; // giornata appena chiusa ricaricata
+    // i voti salvati dalle partite hanno un'impronta senza minuti (lì sono arrotondati): così la stessa
+    // partita ricaricata a mano non conta due volte
+    const numeri=faHash([p.pts,p.reb,p.ast,p.stl,p.blk,p.tov,p.pf].join(','));
+    const h=p.espn?'e:'+(date||'')+':'+numeri:faHash([p.mp,p.pts,p.reb,p.ast,p.stl,p.blk,p.tov,p.pf].join(','));
+    const stessa=x=>!p.espn&&x.startsWith('e:')&&x.endsWith(':'+numeri)&&(!date||x==='e:'+date+':'+numeri);
+    if(f.undo&&f.undo[k]&&(f.undo[k][h]!==undefined||Object.keys(f.undo[k]).some(stessa)))return; // giornata appena chiusa ricaricata
+    if(f.cur[k])Object.keys(f.cur[k]).filter(stessa).forEach(x=>delete f.cur[k][x]);
     (f.cur[k]||(f.cur[k]={}))[h]=r2(scoreLine(p).base);
     if(!faBaseMap().has(k))f.names[k]=p.n;
   });
@@ -1065,8 +1073,8 @@ function viewGiornata(){
   <section class="card">
     <h2>Chiudi giornata</h2>
     <p class="sub">Aggiunge i punti classifica ai totali, passa alla giornata ${S.giornata+1} e svuota boxscore, punti allenatori e formazioni. Gli utenti inseriranno la nuova formazione quando carichi la foto del calendario: prima chiudi, poi carica la foto. Si può annullare.</p>
-    ${ui.confirm?`<div class="row"><button class="primary grow" id="closeYes">Conferma chiusura giornata ${S.giornata}</button><button id="closeNo">Annulla</button></div>`
-      :`<button class="primary" id="closeBtn" ${n.a?'':'disabled'}>Chiudi giornata ${S.giornata}</button>`}
+    ${ui.confirm?`${ui.avvisoChiusura?`<div class="warnbox">${esc(ui.avvisoChiusura)}</div>`:''}<div class="row"><button class="primary grow" id="closeYes">Conferma chiusura giornata ${S.giornata}</button><button id="closeNo">Annulla</button></div>`
+      :`<button class="primary" id="closeBtn" ${(n.a||lvIniziati().length)&&!ui.salvoVoti?'':'disabled'}>${ui.salvoVoti===-1?'Salvo i voti…':'Chiudi giornata '+S.giornata}</button>`}
     ${S.undo?`<div style="margin-top:10px"><button id="undoBtn" class="ghost">Annulla ultima chiusura (giornata ${S.undo.giornata})</button></div>`:''}
   </section>`;
 }
@@ -1102,7 +1110,7 @@ function viewCalendario(){
       <input type="datetime-local" data-turnoat="${t.n}" value="${isoToRomeInput(t.lockAt)}" aria-label="Orario di blocco turno ${t.n} (ora italiana)" style="min-width:168px">
       ${statusHtml}
       <div class="row" style="gap:6px;margin-left:auto">
-        <button data-pubturno="${t.n}" class="${t.published?'ghost':''}" style="min-height:30px;padding:4px 10px">${t.published?'Annulla pubblicazione':'Pubblica voti'}</button>
+        <button data-pubturno="${t.n}" class="${t.published?'ghost':''}" style="min-height:30px;padding:4px 10px" ${ui.salvoVoti?'disabled':''}>${ui.salvoVoti===t.n?'Salvo i voti…':t.published?'Annulla pubblicazione':'Pubblica voti'}</button>
         <button data-delturno="${t.n}" class="danger ghost" style="min-height:30px;padding:4px 10px" aria-label="Elimina turno ${t.n}">Elimina</button>
       </div>
     </div>`;
@@ -2216,9 +2224,15 @@ function lvClasse(c){return c.live&&c.status!=='missing'?(c.inCorso?' lv viva':'
 // giorno americano (AAAAMMGG) di un orario: è quello con cui ESPN elenca le partite
 function lvGiorno(iso){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso)).replace(/-/g,'')}
 function lvIniziati(){const now=Date.now();return turniOf(S.giornata).filter(t=>now>=new Date(t.lockAt).getTime())}
+const lvPuo=()=>!!(window.FANTA&&window.FANTA.partite);
+// il turno ha ancora squadre senza risultato salvato? (se il calendario non è stato letto non si sa: sì)
+function lvMancanti(t){
+  const m=matchupsOf(S.giornata),r=S.gameResults||{};
+  return !m||Object.keys(m).some(s=>m[s].turno===t.n&&!r[s]);
+}
 function lvServe(){
   return (ui.tab==='voti'||ui.tab==='squadre')&&document.visibilityState==='visible'
-    &&!!(window.FANTA&&window.FANTA.partite)&&!attesaCalendario()&&lvIniziati().some(t=>!t.published);
+    &&lvPuo()&&!attesaCalendario()&&lvIniziati().some(lvMancanti);
 }
 const lvSaltata=p=>/POSTPONED|CANCEL|FORFEIT/.test(p.tipo||'');
 function lvChiedi(corpo){
@@ -2237,7 +2251,7 @@ async function lvElenco(d){
 async function lvContano(){
   const g=S.giornata,turni=turniOf(g),m=matchupsOf(g),conta=new Map();
   for(const t of lvIniziati()){
-    if(m&&t.published)continue;
+    if(!lvMancanti(t))continue;
     const da=lvGiorno(t.lockAt),dopo=turni.find(x=>x.n===t.n+1);
     const fine=dopo?lvGiorno(dopo.lockAt):pgPiu(da,m?3:1);
     const attese=m?Object.keys(m).filter(s=>m[s].turno===t.n):null;
@@ -2254,6 +2268,8 @@ async function lvContano(){
   }
   return conta;
 }
+// una riga del boxscore di ESPN nel formato dei boxscore dell'app
+function lvNumeri(x){const n=i=>Number(x.v[i])||0;return{n:x.f,mp:x.v[0],pts:n(1),reb:n(2),ast:n(3),stl:n(4),blk:n(5),tov:n(6),pf:n(7)}}
 async function lvCarica(){
   clearTimeout(LV.timer);LV.timer=null;
   if(LV.busy||!lvServe())return;
@@ -2262,7 +2278,7 @@ async function lvCarica(){
   try{
     const conta=await lvContano(),vive=new Map(); // partita -> squadre per cui conta
     conta.forEach((x,s)=>{
-      if(x.turno.published||x.p.stato==='pre')return;
+      if((S.gameResults||{})[s]||x.p.stato==='pre')return;
       if(!vive.has(x.p.id))vive.set(x.p.id,{p:x.p,turno:x.turno.n,squadre:new Set()});
       vive.get(x.p.id).squadre.add(s);
     });
@@ -2279,7 +2295,7 @@ async function lvCarica(){
         q.giocatori.forEach(x=>{
           if(!x.f)return;
           const base={sq:q.s,turno};
-          if(x.v){const n=i=>Number(x.v[i])||0;stat.set(faKey(x.f),{...base,p:{n:x.f,mp:x.v[0],pts:n(1),reb:n(2),ast:n(3),stl:n(4),blk:n(5),tov:n(6),pf:n(7)},inCorso:b.stato==='in'})}
+          if(x.v)stat.set(faKey(x.f),{...base,p:lvNumeri(x),inCorso:b.stato==='in'});
           else stat.set(faKey(x.f),{...base,...(b.stato==='post'?{dnp:true}:{attesa:true})});
         });
       });
@@ -2293,7 +2309,7 @@ async function lvCarica(){
     });
     LV.giornata=g;LV.stat=stat;LV.coach=coach;
     // ogni 20 secondi se si gioca, altrimenti alla prossima palla a due o al prossimo turno
-    const aperte=[...conta.values()].filter(x=>!x.turno.published).map(x=>x.p);
+    const aperte=[...conta].filter(([s])=>!(S.gameResults||{})[s]).map(([,x])=>x.p);
     const prossime=[...aperte.filter(p=>p.stato==='pre').map(p=>Date.parse(p.t)),...turniOf(g).map(t=>Date.parse(t.lockAt)).filter(x=>x>Date.now())].filter(Boolean);
     fra=aperte.some(p=>p.stato==='in')?20000:prossime.length?Math.min(Math.max(Math.min(...prossime)-Date.now(),20000),600000):600000;
   }catch(e){fra=30000} // senza rete restano i voti di prima
@@ -2320,6 +2336,112 @@ function lvAvvia(){
 }
 document.addEventListener('visibilitychange',()=>{lvFerma();lvAvvia()});
 window.addEventListener('online',()=>{lvFerma();lvAvvia()});
+
+/* ---------- voti che restano: alla chiusura finiscono nel boxscore salvato ---------- */
+// Lo fa solo l'amministratore, quando pubblica un turno o chiude la giornata: i voti presi dalle partite
+// finite entrano nel boxscore come se li avesse caricati lui. Un boxscore caricato a mano li sostituisce.
+const lvData=iso=>lvGiorno(iso).replace(/(\d{4})(\d\d)(\d\d)/,'$1-$2-$3');
+// salva le partite dei turni indicati; lancia un errore, senza cambiare nulla, se non riesce a leggerle tutte
+async function votiSalva(turni){
+  const g=S.giornata,conta=await lvContano(),da=new Map(),aperte=new Set();
+  conta.forEach((x,s)=>{
+    if(!turni.includes(x.turno.n)||(S.gameResults||{})[s])return;
+    if(x.p.stato!=='post'){aperte.add(x.p.id);return}
+    if(!da.has(x.p.id))da.set(x.p.id,{p:x.p,squadre:[]});
+    da.get(x.p.id).squadre.push(s);
+  });
+  const ids=[...da.keys()].filter(id=>{const b=LV.box.get(id);return!b||b.stato!=='post'});
+  for(let i=0;i<ids.length;i+=3){
+    const r=await lvChiedi({box:ids.slice(i,i+3)});
+    Object.entries((r&&r.box)||{}).forEach(([id,v])=>LV.box.set(id,v));
+  }
+  if(S.giornata!==g)throw new Error('giornata cambiata');
+  const rosa=faRosaPlayers(),visti=new Set(S.box.map(p=>faKey(p.n))),nuove=[],perData=new Map(),risultati={},dataDi={};
+  const aggiungi=(data,r)=>{
+    const k=faKey(r.n);if(!k||visti.has(k))return;
+    visti.add(k);nuove.push(r);
+    if(!perData.has(data))perData.set(data,[]);
+    perData.get(data).push(r);
+  };
+  da.forEach(({p,squadre},id)=>{
+    const b=LV.box.get(id),data=lvData(p.t);
+    squadre.forEach(s=>{
+      const q=b&&b.stato==='post'&&(b.squadre||[]).find(x=>x.s===s);
+      const [sua,altra]=p.casa.s===s?[p.casa,p.ospite]:[p.ospite,p.casa];
+      if(!q||q.giocatori.filter(x=>x.v).length<5||sua.p==null||altra.p==null)throw new Error('boxscore incompleto: '+s);
+      q.giocatori.forEach(x=>{
+        if(!x.f)return;
+        const k=faKey(x.f),n=rosa.has(k)?rosa.get(k).n:x.f; // il nome scritto come in rosa
+        aggiungi(data,x.v?{...lvNumeri(x),n,espn:1}:{n,dnp:1,espn:1});
+      });
+      risultati[s]={pts:sua.p,opp:altra.p,oppTeam:altra.s};dataDi[s]=data;
+    });
+  });
+  // chi è in una rosa di queste squadre ma non compare nel boxscore non è sceso in campo
+  rosa.forEach(p=>{const s=String(p.t||'').trim().toUpperCase();if(risultati[s])aggiungi(dataDi[s],{n:p.n,dnp:1,espn:1})});
+  if(Object.keys(risultati).length){
+    S.boxUndo=snapshotBox();faSnapshot();
+    perData.forEach((l,data)=>faTrack(l,data));
+    S.box=S.box.concat(nuove);indexBox();
+    S.gameResults={...(S.gameResults||{}),...risultati};
+    S.teams.forEach(t=>{
+      const s=abbrOf(t.coach,t.name),r=s&&risultati[s];
+      if(r&&(t.coachPts===''||t.coachPts==null)){const v=coachBonusFor(r.pts,r.opp);if(v!=null)t.coachPts=v}
+    });
+  }
+  calEntry(g).turni.forEach(t=>{if(turni.includes(t.n)&&(matchupsOf(g)?!lvMancanti(t):conta.size&&!aperte.size))t.salvati=true});
+  return{giocatori:nuove.filter(r=>!r.dnp).length,aperte:aperte.size};
+}
+async function pubblicaTurno(n){
+  const g=S.giornata,t=turniOf(g).find(x=>x.n===n);
+  let esito=null;ui.calMsg='';
+  if(lvPuo()&&lvMancanti(t)){
+    ui.salvoVoti=n;render();
+    try{esito=await votiSalva([n])}catch(e){console.error(e)}
+    ui.salvoVoti=0;
+    if(!esito){
+      ui.calMsg='Non riesco a leggere i boxscore delle partite: turno non pubblicato. Riprova tra poco, oppure carica i boxscore nella sezione Giornata.';
+      render();toast('Turno non pubblicato: riprova');return;
+    }
+  }
+  t.published=true;
+  if(esito){
+    const m=matchupsOf(g),senza=m?Object.keys(m).filter(s=>m[s].turno===n&&!(S.gameResults||{})[s]):[];
+    if(esito.aperte)ui.calMsg=`Attenzione: ${esito.aperte} partite del turno ${n} non sono ancora finite. I loro voti restano in diretta e li salvo quando chiudi la giornata.`;
+    else if(senza.length)ui.calMsg=`Attenzione: non ho i voti di ${senza.join(', ')} (partita rinviata o non trovata).`;
+  }
+  save();render();toast(`Voti del turno ${n} pubblicati: formazioni sbloccate`);
+}
+async function preparaChiusura(){
+  const g=S.giornata,iniziati=lvIniziati();
+  ui.avvisoChiusura='';
+  if(lvPuo()&&iniziati.some(lvMancanti)){
+    ui.salvoVoti=-1;render();
+    let esito=null;
+    try{esito=await votiSalva(iniziati.map(t=>t.n))}catch(e){console.error(e)}
+    ui.salvoVoti=0;
+    if(S.giornata!==g)return render();
+    if(!esito)ui.avvisoChiusura='Non riesco a leggere i boxscore delle partite non caricate: chiudendo adesso quei voti non entrerebbero in classifica. Annulla e riprova tra poco.';
+    else{
+      if(esito.aperte)ui.avvisoChiusura=`${esito.aperte} partite non sono ancora finite: i loro voti non entrerebbero in classifica.`;
+      save();
+    }
+  }
+  ui.confirm=true;render();
+}
+// all'apertura dell'app: turni già pubblicati ma rimasti senza voti salvati
+let votiRecuperati=false;
+async function votiRecupera(){
+  if(votiRecuperati||!REAL_IS_OWNER||!AUTH.isOwner||!lvPuo())return;
+  votiRecuperati=true;
+  const turni=turniOf(S.giornata).filter(t=>t.published&&!t.salvati&&lvMancanti(t)).map(t=>t.n);
+  if(!turni.length)return;
+  try{
+    const r=await votiSalva(turni);
+    save();render();
+    if(r.giocatori)toast(`Voti salvati: ${r.giocatori} giocatori`);
+  }catch(e){console.error(e)}
+}
 
 function viewNews(){
   const pronti=!!(PREFERITI&&PREF),mie=pronti&&ui.newsVista==='preferiti';
@@ -2413,8 +2535,9 @@ document.addEventListener('click',async e=>{
   if(AUTH.ready&&!AUTH.isOwner&&(b.dataset.pubturno!==undefined||b.dataset.delturno!==undefined)){toast("Solo l'amministratore può modificare i dati");return}
   if(b.dataset.pubturno!==undefined){
     const n=+b.dataset.pubturno,en=calEntry(S.giornata),t=en.turni.find(x=>x.n===n);
-    if(t){t.published=!t.published;save();render();toast(t.published?`Voti del turno ${n} pubblicati: formazioni sbloccate`:`Pubblicazione del turno ${n} annullata`)}
-    return}
+    if(!t||ui.salvoVoti)return;
+    if(!t.published)return pubblicaTurno(n);
+    t.published=false;ui.calMsg='';save();render();toast(`Pubblicazione del turno ${n} annullata`);return}
   if(b.dataset.delturno!==undefined){
     const n=+b.dataset.delturno,en=calEntry(S.giornata);en.turni=en.turni.filter(x=>x.n!==n);save();render();toast(`Turno ${n} eliminato`);return}
   if(b.dataset.pen!==undefined){return cambiaPenalita(b.dataset.pen,+b.dataset.d)}
@@ -2452,15 +2575,15 @@ document.addEventListener('click',async e=>{
     case 'addBox':{const ta=$('#paste');addFromText(ta.value);ui.paste='';render();return}
     case 'clearBox':{if(S.box.length){S.boxUndo=snapshotBox();faSnapshot()}faState(S).cur={};S.box=[];S.gameResults={};indexBox();ui.msg='Boxscore svuotato.';save();return render();}
     case 'undoBox':{const u=S.boxUndo;if(!u)return;restoreBoxSnapshot(u);faRestore();S.boxUndo=null;ui.msg='Ultima modifica al boxscore annullata.';save();render();toast('Modifica annullata');return}
-    case 'closeBtn':ui.confirm=true;return render();
-    case 'closeNo':ui.confirm=false;return render();
+    case 'closeBtn':return ui.salvoVoti?undefined:preparaChiusura();
+    case 'closeNo':ui.confirm=false;ui.avvisoChiusura='';return render();
     case 'closeYes':{
       const res=dayResults().sort((a,b)=>b.total-a.total);
       S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0,rif:t.rif||null,recuperata:t.recuperata||null,recuperataDa:t.recuperataDa||null}))};
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
       S.giornata++;calEntry(S.giornata).apertura=new Date().toISOString();S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
-      ui.edit=false;ui.confirm=false;ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
+      ui.edit=false;ui.confirm=false;ui.avvisoChiusura='';ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
     case 'undoBtn':{
       const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
       S.teams.forEach((t,i)=>t.coachPts=u.coach[i]);if(u.formazioni)S.teams.forEach((t,i)=>Object.assign(t,clone(u.formazioni[i])));S.history=(S.history||[]).slice(0,u.histLen);S.undo=null;faReopen();
@@ -2789,6 +2912,7 @@ async function bootCloud(){
       indexBox();
       renderRole();
       render();
+      if(AUTH.isOwner)votiRecupera();
     },()=>{});
   }catch(e){}
 }
