@@ -163,10 +163,23 @@ function ensureRosterFreeze(){
   en.frozen=S.teams.map(x=>({pool:[...x.starters,...x.bench],coach:x.coach}));
   save();
 }
-// se l'amministratore corregge una formazione dopo il turno 1, è quella la rosa che l'utente può riordinare
+// I giocatori tra cui l'utente può riordinare: quelli fissati al turno 1. Se in formazione ce n'è uno
+// che non era tra quelli, l'ha messo l'amministratore (lui può sempre): da lì vale la sua formazione.
+// Finché la formazione è incompleta si tengono anche quelli fissati prima.
+function rosaDopo(t,fissati){
+  const ora=[...t.starters,...t.bench].filter(Boolean),piena=new Set(ora.map(norm)).size===t.starters.length+t.bench.length;
+  return piena?ora:[...new Set([...fissati,...ora])];
+}
+function rosaScelta(i){
+  const f=(calEntry(S.giornata).frozen||[])[i];if(!f)return null;
+  const t=S.teams[i],fissati=new Set(f.pool.map(norm));
+  const fuori=[...t.starters,...t.bench].some(n=>n&&!fissati.has(norm(n)));
+  return fuori?new Set(rosaDopo(t,f.pool).map(norm)):fissati;
+}
+// quando l'amministratore corregge una formazione dopo il turno 1, si aggiorna anche l'elenco salvato
 function riallinea(i){
   const en=calEntry(S.giornata),t=S.teams[i];
-  if(AUTH.isOwner&&en.frozenDb&&en.frozen&&en.frozen[i])en.frozen[i]={pool:[...t.starters,...t.bench],coach:t.coach};
+  if(AUTH.isOwner&&en.frozen&&en.frozen[i])en.frozen[i]={pool:rosaDopo(t,en.frozen[i].pool),coach:t.coach};
 }
 function renderRole(){
   const el=$('#rolebar');if(!el)return;
@@ -1178,8 +1191,7 @@ function viewSquadre(){
   // congela: per chi non è amministratore si può solo riordinare tra i giocatori già scelti,
   // mai pescarne uno nuovo dal resto del roster. Vale per tutta la giornata, anche dopo che
   // l'amministratore pubblica i voti di un turno (cosa che sblocca solo l'ORDINE tra questi).
-  const frozen=(!AUTH.isOwner&&en.frozen&&en.frozen[ui.team])?en.frozen[ui.team]:null;
-  const frozenPool=frozen?new Set(frozen.pool.map(norm)):null;
+  const frozenPool=AUTH.isOwner?null:rosaScelta(ui.team);
   const coachLocked=!AUTH.isOwner&&!!en.frozen;
   const chips=`<div class="chips" role="group" aria-label="Squadra">${S.teams.map((x,i)=>`<button class="chip" data-team="${i}" aria-pressed="${i===ui.team}">${esc(x.name)}</button>`).join('')}</div>`;
   const opts=(cur,secs,restrict,guard)=>{
@@ -1278,7 +1290,7 @@ function viewSquadre(){
     ${recBanner}
     ${turnoBanner}
     ${noMatchupHint}
-    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
+    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
     ${body}
     <div class="tot"><span class="eyebrow">Totale parziale${lvEtichetta(ct)}</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
@@ -2807,7 +2819,7 @@ document.addEventListener('change',e=>{
       if(!AUTH.isOwner&&en.frozen){toast("L'allenatore non può più cambiare per questa giornata");return}
       team.coach=v;
     }else{
-      if(!AUTH.isOwner&&en.frozen&&en.frozen[ui.team]&&!en.frozen[ui.team].pool.some(n=>norm(n)===norm(v))){
+      if(!AUTH.isOwner&&rosaScelta(ui.team)&&!rosaScelta(ui.team).has(norm(v))){
         toast('Questo giocatore non faceva parte della rosa scelta prima del turno 1');return;
       }
       fissaRiferimento(team);
