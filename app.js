@@ -539,9 +539,21 @@ function findPlayer(name){
   if(k.length>=8){h=boxIdx.find(x=>x.k.length>=8&&k.includes(x.k));if(h)return h.p}
   return null;
 }
+// «Ha già giocato» = la partita che conta per la sua squadra è passata, sceso in campo o no:
+// chi è rimasto fuori ha preso 0 e, come gli altri, non può più salire in quintetto né fare il capitano.
+function squadraDi(name){ // sigla NBA del giocatore, presa dalle rose
+  const k=norm(name);
+  for(const l of Object.values(S.rose||{})){const p=(l||[]).find(x=>norm(x.n)===k);if(p)return String(p.t||'').trim().toUpperCase()}
+  return '';
+}
 function hasPlayed(name){
+  if(!name)return false;
   const p=findPlayer(name);
-  return !!(p&&!p.dnp);
+  if(p&&(!p.dnp||norm(p.n)===norm(name)))return true; // è in un boxscore salvato
+  const s=squadraDi(name);
+  if(!s)return false;
+  const m=matchupOf(s);
+  return !!(S.gameResults||{})[s]||!!(m&&m.turno<=ultimoBlocco()); // risultato salvato o turno iniziato
 }
 function calcPlayer(name,vivo){
   const p=findPlayer(name);
@@ -1222,7 +1234,7 @@ function viewSquadre(){
     const isCap=(t.captain??0)===i;
     const canCaptain=i<5; // il sesto uomo non può essere capitano
     const capDisabled=played&&!isCap&&!eraCapitano(t,r.name);
-    const capTitle=capDisabled?' title="Ha già giocato: non può essere scelto come capitano adesso"':'';
+    const capTitle=capDisabled?' title="La sua partita è già passata: non può essere scelto come capitano adesso"':'';
     const capInput=(ui.edit&&canEdit&&canCaptain)?`<label class="caplabel"${capTitle}><input type="radio" name="captainSel" data-cap="${i}" ${isCap?'checked':''} ${capDisabled?'disabled':''}> Capitano${capDisabled?' (bloccato)':''}</label>`:'';
     const rp=rosterOf(r.name);
     return `<div class="pcard ${extraCls||''}">
@@ -1290,7 +1302,7 @@ function viewSquadre(){
     ${recBanner}
     ${turnoBanner}
     ${noMatchupHint}
-    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
+    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano. Conta come già giocato anche chi non è sceso in campo, se la partita della sua squadra è passata.</p>':''}
     ${body}
     <div class="tot"><span class="eyebrow">Totale parziale${lvEtichetta(ct)}</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
@@ -2809,7 +2821,7 @@ document.addEventListener('change',e=>{
     if(turno&&at){turno.lockAt=at.toISOString();save();render();toast(`Orario del turno ${n} aggiornato`)}
     return}
   if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq,true).total,nome=sq.starters[+t.dataset.cap];
-    if(hasPlayed(nome)&&+t.dataset.cap!==(sq.captain??0)&&!eraCapitano(sq,nome)){toast('Ha già giocato: non può diventare capitano');render();return}
+    if(hasPlayed(nome)&&+t.dataset.cap!==(sq.captain??0)&&!eraCapitano(sq,nome)){toast('La sua partita è già passata: non può diventare capitano');render();return}
     fissaRiferimento(sq);sq.captain=+t.dataset.cap;save();render();toastTotale(sq,prima);syncTeamFormation(ui.team);return}
   if(t.dataset.cred!==undefined){S.credits[t.dataset.cred]=t.value===''?null:Number(t.value);save();render();return}
   if(t.id==='teamA'){ui.trade.teamA=+t.value;ui.trade.selA=new Set();if(ui.trade.teamA===ui.trade.teamB){ui.trade.teamB=(ui.trade.teamA+1)%S.teams.length;ui.trade.selB=new Set()}ui.trade.warn=[];return render()}
