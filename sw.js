@@ -5,7 +5,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data.json(); } catch (x) {}
   e.waitUntil(self.registration.showNotification(d.titolo || 'FantaNBA', {
-    body: d.testo || '', icon: 'icon-192.png', tag: d.tag || undefined, data: { vai: d.vai || '' },
+    body: d.testo || '', icon: 'icon-192.png?v=2', tag: d.tag || undefined, data: { vai: d.vai || '' },
   }));
 });
 self.addEventListener('notificationclick', e => {

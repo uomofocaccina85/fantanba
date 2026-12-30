@@ -1401,17 +1401,17 @@ function jerseyIcon(teamAbbr,num){
   const c=TEAM_COLORS[(teamAbbr||'').trim().toUpperCase()]||{bg:'#8a8f9c',fg:'#fff'};
   const n=(num!=null&&num!=='')?String(num):'';
   return `<svg xmlns="http://www.w3.org/2000/svg" class="jersey" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false">
-    <circle cx="16" cy="16" r="15" fill="var(--surface)" stroke="var(--line)" stroke-width="1"/>
+    <circle cx="16" cy="16" r="15" fill="#eef0f5" stroke="#cfd3df" stroke-width="1"/>
     <path d="M16 5.8 C14.6 5.8 14.1 7.3 12.3 7.5 C9.9 7.8 7.6 9.1 7.6 11.3 C7.6 12.1 7.9 12.7 8.5 13.1 C9.3 13.7 10.1 13.5 10.8 12.9 L10.8 24.3 C10.8 25.3 11.6 26.1 12.6 26.1 L19.4 26.1 C20.4 26.1 21.2 25.3 21.2 24.3 L21.2 12.9 C21.9 13.5 22.7 13.7 23.5 13.1 C24.1 12.7 24.4 12.1 24.4 11.3 C24.4 9.1 22.1 7.8 19.7 7.5 C17.9 7.3 17.4 5.8 16 5.8 Z"
       fill="${c.bg}" stroke="rgba(0,0,0,.2)" stroke-width="0.6" stroke-linejoin="round"/>
     <path d="M12.6 7.9 C13.6 9.6 18.4 9.6 19.4 7.9" stroke="${c.fg}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
-    ${n?`<text x="16" y="20.1" font-size="6.4" font-weight="800" font-family="Inter,system-ui,sans-serif" text-anchor="middle" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="0.6" paint-order="stroke" stroke-linejoin="round">${esc(n)}</text>`:''}
+    ${n?`<text x="16" y="20.1" font-size="6.4" font-weight="800" font-family="Roboto,system-ui,sans-serif" text-anchor="middle" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="0.6" paint-order="stroke" stroke-linejoin="round">${esc(n)}</text>`:''}
   </svg>`;
 }
 function coachIcon(teamAbbr){
   const c=TEAM_COLORS[(teamAbbr||'').trim().toUpperCase()]||{bg:'#8a8f9c',fg:'#fff'};
   return `<svg xmlns="http://www.w3.org/2000/svg" class="jersey" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false">
-    <circle cx="16" cy="16" r="15" fill="var(--surface)" stroke="var(--line)" stroke-width="1"/>
+    <circle cx="16" cy="16" r="15" fill="#eef0f5" stroke="#cfd3df" stroke-width="1"/>
     <path d="M16 5.8 C14.6 5.8 14.1 7.3 12.3 7.5 C9.9 7.8 7.6 9.1 7.6 11.3 C7.6 12.1 7.9 12.7 8.5 13.1 C9.3 13.7 10.1 13.5 10.8 12.9 L10.8 24.3 C10.8 25.3 11.6 26.1 12.6 26.1 L19.4 26.1 C20.4 26.1 21.2 25.3 21.2 24.3 L21.2 12.9 C21.9 13.5 22.7 13.7 23.5 13.1 C24.1 12.7 24.4 12.1 24.4 11.3 C24.4 9.1 22.1 7.8 19.7 7.5 C17.9 7.3 17.4 5.8 16 5.8 Z"
       fill="#ffffff" stroke="rgba(0,0,0,.18)" stroke-width="0.6" stroke-linejoin="round"/>
     <path d="M16 6.3 L11.1 8.5 L14.4 12.1 Z" fill="#fbfcfe" stroke="rgba(0,0,0,.25)" stroke-width="0.45" stroke-linejoin="round"/>
@@ -1526,7 +1526,7 @@ function viewRose(){
 }
 
 /* ---------- esportazione immagini ---------- */
-const CV={bg:'#14161f',card:'#ffffff',ink:'#14192b',mut:'#5d6580',line:'#dfe2ec',acc:'#ec4124',good:'#16c975',bad:'#e6324a',hdrInk:'#f4f5fa',hdrMut:'#9196b0'};
+const CV={bg:'#0f1117',card:'#1a1d26',ink:'#f2f3f7',mut:'#9ea4b8',line:'#2b2f3c',acc:'#f5791f',good:'#3ccf9b',bad:'#ff6b7b',hdrInk:'#f4f5fa',hdrMut:'#9ea4b8'};
 async function fonts(){try{await Promise.all(['900 20px Roboto','700 20px Roboto','500 16px Roboto','400 16px Roboto'].map(f=>document.fonts.load(f)))}catch(e){}}
 const jkey=(t,n)=>(t||'').trim().toUpperCase()+'#'+(n||'');
 const ckey=t=>'COACH#'+(t||'').trim().toUpperCase();
@@ -1534,7 +1534,7 @@ const jerseyImgCache=new Map();
 function loadJerseyImage(teamAbbr,num){
   const key=jkey(teamAbbr,num);
   if(!jerseyImgCache.has(key)){
-    const svg=jerseyIcon(teamAbbr,num).replace('width="36" height="36"','width="96" height="96"').replace('var(--surface)','#ffffff').replace('var(--line)','#dfe2ec');
+    const svg=jerseyIcon(teamAbbr,num).replace('width="36" height="36"','width="96" height="96"');
     const url='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
     jerseyImgCache.set(key,new Promise(res=>{
       const im=new Image();
@@ -1549,7 +1549,7 @@ const coachImgCache=new Map();
 function loadCoachImage(teamAbbr){
   const key=(teamAbbr||'').trim().toUpperCase();
   if(!coachImgCache.has(key)){
-    const svg=coachIcon(teamAbbr).replace('width="36" height="36"','width="96" height="96"').replace('var(--surface)','#ffffff').replace('var(--line)','#dfe2ec');
+    const svg=coachIcon(teamAbbr).replace('width="36" height="36"','width="96" height="96"');
     const url='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(svg)));
     coachImgCache.set(key,new Promise(res=>{
       const im=new Image();
@@ -1583,7 +1583,7 @@ function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
   x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;x.beginPath();x.roundRect(X,Y,W,H,12);x.fill();x.stroke();
   txt(x,t.name,X+16,Y+hh/2,'700 20px '+FD,CV.ink);
   txt(x,fmt(ct.total),X+W-16,Y+hh/2,'700 22px '+FD,CV.acc,'right');
-  x.strokeStyle=CV.ink;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
+  x.strokeStyle=CV.acc;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
   if(vuota){txt(x,'Formazione da inserire',X+16,Y+hh+8+rh/2,'500 15px '+FB,CV.mut);return H}
   ct.rows.forEach((r,i)=>{
     const y=Y+hh+8+i*rh+rh/2;
@@ -1631,7 +1631,7 @@ function rosterBlock(x,o,X,Y,W,jerseyImgs){
   const spent=o.r.reduce((a,p)=>a+(Number(p.p)||0),0);
   const subtxt=o.cred!=null?spent+' spesi · '+o.cred+' residui':spent+' crediti';
   txt(x,fit(x,subtxt,W-150,'600 13px '+FB),X+W-16,Y+hh/2,'600 13px '+FB,CV.mut,'right');
-  x.strokeStyle=CV.ink;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
+  x.strokeStyle=CV.acc;x.lineWidth=2;x.beginPath();x.moveTo(X+16,Y+hh);x.lineTo(X+W-16,Y+hh);x.stroke();
   o.r.forEach((p,i)=>{
     const y=Y+hh+8+i*rh+rh/2;
     txt(x,ROLE_TAG[p.s]||'',X+16,y,'700 11px '+FB,CV.acc);
@@ -1709,15 +1709,16 @@ async function imgClassifica(mode){
 function drawCourt(x,X,Y,W,H){
   x.save();
   x.beginPath();x.roundRect(X,Y,W,H,16);
-  x.fillStyle='#e6ba80';x.fill();
+  const legno=x.createLinearGradient(0,Y,0,Y+H);legno.addColorStop(0,'#3a2412');legno.addColorStop(1,'#24160c');
+  x.fillStyle=legno;x.fill();
   x.clip();
   const cx=X+W/2;
-  x.strokeStyle='rgba(20,25,43,.16)';x.lineWidth=2;
+  x.strokeStyle='rgba(245,121,31,.42)';x.lineWidth=2;
   const keyW=W*0.3,keyTop=Y-12,keyBot=Y+H*0.56;
   x.strokeRect(cx-keyW/2,keyTop,keyW,keyBot-keyTop);
   x.beginPath();x.arc(cx,keyBot,keyW/2,0,Math.PI,false);x.stroke();
   x.beginPath();x.arc(cx,Y-44,W*0.66,0.2*Math.PI,0.8*Math.PI,false);x.stroke();
-  x.strokeStyle='rgba(20,25,43,.24)';x.lineWidth=2.4;
+  x.strokeStyle='rgba(245,121,31,.65)';x.lineWidth=2.4;
   x.beginPath();x.moveTo(cx-13,Y+1);x.lineTo(cx+13,Y+1);x.stroke();
   x.lineWidth=2.2;x.beginPath();x.arc(cx,Y+3,8,0,Math.PI,false);x.stroke();
   x.restore();
@@ -1730,21 +1731,21 @@ function badge(x,cx,topY,icon,label,stat,isCap,big){
   if(icon){
     x.drawImage(icon,cx-ICON/2,topY,ICON,ICON);
   }else{
-    x.beginPath();x.arc(cx,topY+ICON/2,ICON/2-1,0,Math.PI*2);x.fillStyle='#ffffff';x.fill();x.strokeStyle=CV.line;x.lineWidth=1.5;x.stroke();
+    x.beginPath();x.arc(cx,topY+ICON/2,ICON/2-1,0,Math.PI*2);x.fillStyle='#eef0f5';x.fill();x.strokeStyle=CV.line;x.lineWidth=1.5;x.stroke();
   }
   if(isCap){
     const r=big?11:9,bx=cx+ICON/2-5,by=topY+r-3;
-    x.beginPath();x.arc(bx,by,r,0,Math.PI*2);x.fillStyle='#ccff00';x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
-    txt(x,'C',bx,by,'800 '+(big?12:10)+'px '+FB,CV.ink,'center');
+    x.beginPath();x.arc(bx,by,r,0,Math.PI*2);x.fillStyle=CV.acc;x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+    txt(x,'C',bx,by,'800 '+(big?12:10)+'px '+FB,'#1c0e02','center');
   }
   let y=topY+ICON+GAP;
   x.font=PILLFONT;
   const pw=Math.max(x.measureText(label).width+20,big?70:54);
-  x.fillStyle=CV.ink;x.beginPath();x.roundRect(cx-pw/2,y,pw,PILLH,PILLH/2);x.fill();
+  x.fillStyle=CV.bg;x.beginPath();x.roundRect(cx-pw/2,y,pw,PILLH,PILLH/2);x.fill();
   txt(x,label,cx,y+PILLH/2,PILLFONT,'#ffffff','center');
   y+=PILLH+GAP;
   const sw=big?112:92;
-  x.fillStyle='#ffffff';x.strokeStyle=CV.line;x.lineWidth=1;
+  x.fillStyle=CV.card;x.strokeStyle=CV.line;x.lineWidth=1;
   x.beginPath();x.roundRect(cx-sw/2,y,sw,STATH,10);x.fill();x.stroke();
   txt(x,stat.label,cx,y+STATH/2,STATFONT,stat.color,'center');
 }
