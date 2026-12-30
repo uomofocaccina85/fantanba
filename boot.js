@@ -213,13 +213,52 @@ async function esci(){
   try{await sb.auth.signOut({scope:'local'})}catch(e){}
   location.replace(location.pathname);
 }
+/* ---------- notifiche sul telefono ---------- */
+const PUSH_POSSIBILE='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const IPHONE=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let REG=null,regAttesa=null;
+function preparaSW(){
+  if(!PUSH_POSSIBILE||!cfg.push)return Promise.resolve(null);
+  return regAttesa||(regAttesa=navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>REG=r).catch(()=>null));
+}
+function chiaveServer(){const b=cfg.push.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(b+'='.repeat((4-b.length%4)%4)),c=>c.charCodeAt(0))}
+async function salvaIscrizione(s){
+  const j=s.toJSON();
+  const{error}=await sb.rpc('iscrivi_notifiche',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+  if(error)throw error;
+}
+const NOTIFICHE={
+  async stato(){ // assenti | iphone (va prima installata) | bloccate | spente | attive
+    const reg=await preparaSW();
+    if(!reg)return IPHONE&&!navigator.standalone?'iphone':'assenti';
+    if(Notification.permission==='denied')return'bloccate';
+    const s=await reg.pushManager.getSubscription();
+    if(s&&Notification.permission==='granted'){salvaIscrizione(s).catch(()=>{});return'attive'}
+    return'spente';
+  },
+  attiva(){
+    // subscribe va chiamata subito, dentro il tocco: è lei che fa comparire la richiesta di permesso
+    const iscrivi=reg=>reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:chiaveServer()});
+    return(REG?iscrivi(REG):preparaSW().then(iscrivi))
+      .then(async s=>{await salvaIscrizione(s);return'attive'})
+      .catch(e=>{if(Notification.permission==='denied')return'bloccate';if(Notification.permission==='default')return'spente';throw e});
+  },
+  async spegni(){
+    const reg=await preparaSW(),s=reg&&await reg.pushManager.getSubscription();
+    if(s){await sb.rpc('disiscrivi_notifiche',{p_endpoint:s.endpoint});await s.unsubscribe()}
+    return'spente';
+  }
+};
+if(PUSH_POSSIBILE)navigator.serviceWorker.addEventListener('message',e=>{
+  if(e.data&&e.data.fantaVai)window.dispatchEvent(new CustomEvent('fanta:vai',{detail:e.data.fantaVai}));
+});
 async function apriApp(){
   const stato=clone(cache.get('league/state').data);
   const fa=clone((cache.get('league/fa')||{}).data||{});
   const{rose,credits,...resto}=stato;
   window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
   window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
-  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti};
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE};
   // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
   let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
   const p=pendenti();
@@ -251,6 +290,7 @@ async function avvia(){
   sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{flowType:'pkce'}});
   const qs=new URLSearchParams(location.search.slice(1)+'&'+location.hash.slice(1));
   const errore=qs.get('error_description'),invito=qs.get('codice');
+  window.FANTA_VAI=qs.get('vai')||''; // scheda chiesta toccando una notifica
   if(invito){ // link di invito ricevuto dall'amministratore
     history.replaceState(null,'',location.pathname);$g('#acCode').value=invito;
     porta('Scrivi la tua e-mail e scegli la password.',{attiva:true});return;

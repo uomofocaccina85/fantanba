@@ -41,6 +41,8 @@ header.top{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg)
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 h1{font-size:22px;letter-spacing:-.01em}
 .gday{font-family:var(--f-display);font-weight:700;color:var(--accent);font-size:15px}
+.testa-dx{display:flex;align-items:center;gap:10px}
+button.campana{min-height:36px;min-width:40px;padding:4px 8px;font-size:17px;line-height:1}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .card h2{font-size:16px;margin-bottom:4px}
 .sub{color:var(--muted);font-size:13px;margin:0 0 10px}
@@ -202,7 +204,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1>FantaNBA</h1><div class="gday" id="gday"></div></header>
+  <header class="top"><h1>FantaNBA</h1><div class="testa-dx"><div class="gday" id="gday"></div><button id="campana" class="campana" hidden></button></div></header>
   <div class="rolebar" id="rolebar" hidden></div>
   <main id="view"></main>
 </div>
@@ -238,7 +240,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=28fcf99ad4"></script>
-<script src="boot.js?v=28fcf99ad4"></script>
+<script src="config.js?v=6d51b9a7ab"></script>
+<script src="boot.js?v=6d51b9a7ab"></script>
 </body>
 </html>

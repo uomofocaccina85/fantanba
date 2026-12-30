@@ -1257,6 +1257,45 @@ function penalitaNuove(){ // le automatiche della giornata in corso che l'ammini
   let viste='';try{viste=localStorage.getItem('fantanba-penalita-viste')||''}catch(e){}
   return((PEN&&PEN.registro)||[]).filter(v=>v.g===S.giornata&&String(v.quando)>viste);
 }
+/* ---------- notifiche sul telefono (solo sul sito) ---------- */
+const NOTIFICHE=window.FANTA&&window.FANTA.notifiche;
+let NOTIF='',notifMostra=false;
+const SCHEDE_AVVISO=['squadre','voti','classifica'];
+function segnaNotificheNo(){try{localStorage.setItem('fantanba-notifiche-no','1')}catch(e){}}
+async function leggiNotifiche(){
+  if(!NOTIFICHE)return;
+  try{NOTIF=await NOTIFICHE.stato()}catch(e){return}
+  let no=false;try{no=!!localStorage.getItem('fantanba-notifiche-no')}catch(e){}
+  notifMostra=!no&&(NOTIF==='spente'||NOTIF==='iphone'); // l'invito compare finché non si sceglie
+  render();
+}
+function disegnaCampana(){
+  const c=$('#campana');if(!c)return;
+  c.hidden=!NOTIF||NOTIF==='assenti';
+  c.textContent=NOTIF==='attive'?'🔔':'🔕';
+  c.setAttribute('aria-label',NOTIF==='attive'?'Notifiche attive':'Notifiche spente');
+}
+function avvisoNotifiche(){
+  if(!notifMostra)return'';
+  const b=(...x)=>`<div class="row" style="margin-top:8px">${x.join('')}</div>`;
+  const testo={
+    spente:'<b>Notifiche sul telefono</b><br>Un avviso quando si aprono le formazioni, quando escono i voti di un turno e quando si chiude la giornata.'+b('<button class="primary" id="notifSi">Attiva notifiche</button>','<button id="notifNo">Non ora</button>'),
+    attive:'Le notifiche sono attive su questo telefono.'+b('<button id="notifSpegni">Disattiva</button>','<button id="notifNo">Chiudi</button>'),
+    bloccate:'Le notifiche di FantaNBA sono bloccate: riattivale nelle impostazioni del telefono, poi riapri l’app.'+b('<button id="notifNo">Ho capito</button>'),
+    iphone:'<b>Notifiche su iPhone</b><br>Apri il sito in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Apri FantaNBA dalla nuova icona e attiva le notifiche.'+b('<button id="notifNo">Ho capito</button>')
+  }[NOTIF];
+  return testo?`<div class="warnbox" style="margin:0 0 10px">${testo}</div>`:'';
+}
+function attivaNotifiche(){
+  NOTIFICHE.attiva().then(s=>{NOTIF=s;notifMostra=s==='bloccate';render();toast(s==='attive'?'Notifiche attivate':'Notifiche non attivate')})
+    .catch(()=>toast('Non riesco ad attivare le notifiche, riprova'));
+}
+function toccoCampana(){
+  if(NOTIF==='spente')return attivaNotifiche();
+  notifMostra=!notifMostra;render();window.scrollTo(0,0);
+}
+function vaiDaAvviso(v){if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}}
+window.addEventListener('fanta:vai',e=>vaiDaAvviso(e.detail));
 function avvisoPenalita(){
   const nuove=penalitaNuove();if(!nuove.length)return'';
   const senza=nuove.filter(v=>!v.recuperata).map(v=>v.squadra);
@@ -1929,7 +1968,8 @@ function render(){
   const fe=document.activeElement;
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
-  $('#view').innerHTML=avvisoPenalita()+v;
+  $('#view').innerHTML=avvisoNotifiche()+avvisoPenalita()+v;
+  disegnaCampana();
   applyReadOnlyUI();
   renderRole();
   window.scrollTo(0,y);
@@ -1949,6 +1989,10 @@ document.addEventListener('click',async e=>{
   if(b.dataset.tab)return go(b.dataset.tab);
   if(b.dataset.news!==undefined)return apriNotizia(b.dataset.news,b.dataset.chi);
   if(b.id==='lettoreChiudi')return chiudiNotizia();
+  if(b.id==='campana')return toccoCampana();
+  if(b.id==='notifSi')return attivaNotifiche();
+  if(b.id==='notifNo'){notifMostra=false;segnaNotificheNo();return render()}
+  if(b.id==='notifSpegni'){NOTIFICHE.spegni().then(s=>{NOTIF=s;notifMostra=false;segnaNotificheNo();render();toast('Notifiche disattivate')}).catch(()=>toast('Non riesco a disattivarle, riprova'));return}
   if(b.dataset.farole!==undefined){ui.faRole=b.dataset.farole;return render()}
   if(b.dataset.open!==undefined&&!b.matches('button')){ui.team=+b.dataset.open;return go('squadre')}
   if(b.dataset.team!==undefined){ui.team=+b.dataset.team;ui.edit=false;return render()}
@@ -2247,8 +2291,10 @@ const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPas
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
+  if(SCHEDE_AVVISO.includes(window.FANTA_VAI))ui.tab=window.FANTA_VAI;
   indexBox();render();
   bootCloud();
+  leggiNotifiche();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 // orologio: niente qui dipende da un click o da un dato nuovo, quindi senza questo timer il blocco
