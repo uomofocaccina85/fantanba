@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
@@ -1279,7 +1279,7 @@ function avvisoNotifiche(){
   if(!notifMostra)return'';
   const b=(...x)=>`<div class="row" style="margin-top:8px">${x.join('')}</div>`;
   const testo={
-    spente:'<b>Notifiche sul telefono</b><br>Un avviso quando si aprono le formazioni, quando escono i voti di un turno e quando si chiude la giornata.'+b('<button class="primary" id="notifSi">Attiva notifiche</button>','<button id="notifNo">Non ora</button>'),
+    spente:'<b>Notifiche sul telefono</b><br>Un avviso quando si aprono le formazioni, un’ora prima di ogni turno, quando escono i voti, quando si chiude la giornata e per le notizie dei tuoi preferiti.'+b('<button class="primary" id="notifSi">Attiva notifiche</button>','<button id="notifNo">Non ora</button>'),
     attive:'Le notifiche sono attive su questo telefono.'+b('<button id="notifSpegni">Disattiva</button>','<button id="notifNo">Chiudi</button>'),
     bloccate:'Le notifiche di FantaNBA sono bloccate: riattivale nelle impostazioni del telefono, poi riapri l’app.'+b('<button id="notifNo">Ho capito</button>'),
     iphone:'<b>Notifiche su iPhone</b><br>Apri il sito in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Apri FantaNBA dalla nuova icona e attiva le notifiche.'+b('<button id="notifNo">Ho capito</button>')
@@ -1294,7 +1294,15 @@ function toccoCampana(){
   if(NOTIF==='spente')return attivaNotifiche();
   notifMostra=!notifMostra;render();window.scrollTo(0,0);
 }
-function vaiDaAvviso(v){if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}}
+function vaiDaAvviso(v){
+  v=String(v||'');
+  if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
+    const s=v.slice(5),i=s.indexOf(' ');
+    ui.newsVista='preferiti';go('news');
+    return apriNotizia(i<0?s:s.slice(0,i),i<0?'News NBA':s.slice(i+1));
+  }
+  if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}
+}
 window.addEventListener('fanta:vai',e=>vaiDaAvviso(e.detail));
 function avvisoPenalita(){
   const nuove=penalitaNuove();if(!nuove.length)return'';
@@ -1886,20 +1894,77 @@ function quandoNews(iso){
   if(giorno(d)===giorno(new Date(Date.now()-864e5)))return'ieri '+ora;
   return giorno(d)+' '+ora;
 }
-function newsTable(){
-  const tutte=(NEWS&&NEWS.items)||[];
-  if(!tutte.length)return'<p class="sub">Le notizie non sono ancora arrivate.</p>';
+/* giocatori preferiti: ognuno ha i suoi e riceve una notifica per ogni loro nuova notizia */
+const PREFERITI=window.FANTA&&window.FANTA.preferiti;
+let PREF=null; // chiave -> nome dei miei preferiti (null: non ancora letti)
+async function leggiPreferiti(){
+  if(!PREFERITI)return;
+  let righe;try{righe=await PREFERITI.elenco()}catch(e){return}
+  const nuovi=new Map(righe.map(r=>[r.chiave,r.nome]));
+  const uguali=PREF&&PREF.size===nuovi.size&&[...nuovi.keys()].every(k=>PREF.has(k));
+  PREF=nuovi;
+  if(!uguali&&ui.tab==='news')render();
+}
+// il nome com'è più le altre grafie note, per riconoscere il giocatore nelle notizie
+function chiaviDi(nome){
+  const k=faKey(nome),piana=norm(String(nome).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,''));
+  return[...new Set([k,piana,...Object.keys(FA_ALIAS).filter(a=>FA_ALIAS[a]===k)])];
+}
+function stella(nome){
+  if(!PREFERITI||!PREF||!nome||faKey(nome).length<2)return'';
+  const si=PREF.has(faKey(nome));
+  return`<button class="stella" data-stella="${esc(nome)}" aria-pressed="${si}" aria-label="${si?'Togli dai preferiti':'Aggiungi ai preferiti'}: ${esc(nome)}">${si?'★':'☆'}</button>`;
+}
+async function cambiaPreferito(nome){
+  const k=faKey(nome);if(!PREFERITI||!PREF||k.length<2)return;
+  const era=PREF.has(k),prima=PREF.get(k);
+  era?PREF.delete(k):PREF.set(k,nome);render();
+  try{
+    if(era)await PREFERITI.togli(k);
+    else{await PREFERITI.aggiungi(k,nome,chiaviDi(nome));toast(NOTIF==='attive'?'Avvisi attivi per '+nome:nome+' è tra i preferiti: attiva le notifiche per ricevere gli avvisi')}
+  }catch(e){era?PREF.set(k,prima):PREF.delete(k);render();toast('Non riesco a salvare il preferito, riprova')}
+}
+// tutti i giocatori NBA: rose delle squadre, svincolati e chi compare nelle notizie
+function tuttiIGiocatori(){
+  const m=new Map();
+  const metti=(n,t)=>{if(!n)return;const k=faKey(n);if(k.length>1&&!m.has(k))m.set(k,{n,t})};
+  S.teams.forEach(x=>(S.rose[x.name]||[]).forEach(p=>{if(p.s!=='COACH')metti(p.n,p.t)}));
+  faList().forEach(e=>metti(e.n,e.t));
+  ((NEWS&&NEWS.items)||[]).forEach(x=>metti(x.p,teamAliasNorm(x.sq)));
+  return[...m.values()];
+}
+function prefSuggeriti(){
+  const q=norm(ui.prefFilter||'');
+  if(q.length<2)return'';
+  const trovati=tuttiIGiocatori().filter(g=>norm(g.n).includes(q)).sort((a,b)=>a.n.localeCompare(b.n));
+  if(!trovati.length)return'<p class="sub">Nessun giocatore trovato.</p>';
+  return trovati.slice(0,8).map(g=>`<div class="pref-riga">${teamBadge(g.t)}<div class="nm">${esc(g.n)}</div>${stella(g.n)}</div>`).join('')
+    +(trovati.length>8?`<p class="sub">Altri ${trovati.length-8}: scrivi qualche lettera in più.</p>`:'');
+}
+function prefAvviso(){
+  if(notifMostra)return''; // l'invito in alto c'è già
+  const testo={
+    spente:'Per ricevere gli avvisi attiva le notifiche su questo telefono.<div class="row" style="margin-top:8px"><button class="primary" id="notifSi">Attiva notifiche</button></div>',
+    iphone:'Su iPhone gli avvisi arrivano se apri il sito in Safari, tocchi Condividi, «Aggiungi alla schermata Home» e attivi le notifiche dalla nuova icona.',
+    bloccate:'Le notifiche di FantaNBA sono bloccate: per ricevere gli avvisi riattivale nelle impostazioni del telefono.',
+    assenti:'Questo browser non riceve notifiche: per gli avvisi apri FantaNBA dal telefono e attivale.'
+  }[NOTIF];
+  return testo?`<div class="warnbox" style="margin:0 0 10px">${testo}</div>`:'';
+}
+function newsTable(mie){
+  const tutte=((NEWS&&NEWS.items)||[]).filter(x=>!mie||PREF.has(faKey(x.p)));
+  if(!tutte.length)return mie?'<p class="sub">Nessuna notizia recente sui tuoi preferiti.</p>':'<p class="sub">Le notizie non sono ancora arrivate.</p>';
   // quale squadra del fanta ha il giocatore in rosa
   const di=new Map();
   S.teams.forEach((t,i)=>(S.rose[t.name]||[]).forEach(p=>di.set(faKey(p.n),i)));
-  const q=norm(ui.newsFilter||'');
+  const q=mie?'':norm(ui.newsFilter||'');
   const rows=tutte.map(x=>({x,i:di.get(faKey(x.p))}))
     .filter(({x,i})=>!q||[x.p,x.sq,x.h,i!=null?S.teams[i].name:''].some(v=>norm(v||'').includes(q)))
     .map(({x,i})=>{
       const chi=i!=null?`<span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:'';
       const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · '))}</span>`;
       const testo=NBC_URL.test(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`:esc(x.h)+sotto;
-      return `<tr><td><div class="nnome">${esc(x.p||'—')}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${testo}</td></tr>`;
+      return `<tr><td><div class="nnome constella"><span>${esc(x.p||'—')}</span>${stella(x.p)}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${testo}</td></tr>`;
     });
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
@@ -1917,9 +1982,10 @@ function apriNotizia(u,chi){
   $('#lettoreCorpo').replaceChildren(attesa,f);
   $('#lettoreTitolo').textContent=chi;
   $('#lettoreFuori').href=u;
+  const chiuso=$('#lettore').hidden;
   $('#lettore').hidden=false;
   document.body.style.overflow='hidden';
-  history.pushState({fantaNews:1},''); // così il tasto indietro del telefono chiude il lettore
+  if(chiuso)history.pushState({fantaNews:1},''); // così il tasto indietro del telefono chiude il lettore
 }
 function chiudiNotizia(daIndietro){
   if($('#lettore').hidden)return;
@@ -1931,10 +1997,22 @@ function chiudiNotizia(daIndietro){
 window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaNews))chiudiNotizia(true)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')chiudiNotizia()});
 function viewNews(){
-  return `<section class="card"><h2>News NBA</h2>
-    <p class="sub">${NEWS&&NEWS.at?'Ultima novità: '+esc(quandoNews(NEWS.at))+' · ':''}fonte NBC Sports</p>
+  const pronti=!!(PREFERITI&&PREF),mie=pronti&&ui.newsVista==='preferiti';
+  const viste=pronti?`<div class="chips">${[['tutte','Tutte'],['preferiti','★ Preferiti ('+PREF.size+')']].map(([v,l])=>`<button class="chip" data-vista="${v}" aria-pressed="${(mie?'preferiti':'tutte')===v}">${l}</button>`).join('')}</div>`:'';
+  const testa=`<h2>News NBA</h2>
+    <p class="sub">${NEWS&&NEWS.at?'Ultima novità: '+esc(quandoNews(NEWS.at))+' · ':''}fonte NBC Sports</p>${viste}`;
+  if(!mie)return `<section class="card">${testa}
     <input id="newsFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca nelle news" value="${esc(ui.newsFilter||'')}" style="margin-bottom:8px">
     <div id="newsBody">${newsTable()}</div>
+  </section>`;
+  const nomi=[...PREF.values()].sort((a,b)=>a.localeCompare(b));
+  return `<section class="card">${testa}
+    ${prefAvviso()}
+    <input id="prefFilter" placeholder="Aggiungi un giocatore…" aria-label="Cerca un giocatore da aggiungere ai preferiti" autocomplete="off" value="${esc(ui.prefFilter||'')}">
+    <div id="prefCerca">${prefSuggeriti()}</div>
+    ${nomi.length?`<div class="miei">${nomi.map(n=>`<button class="chip" data-stella="${esc(n)}" aria-label="Togli dai preferiti: ${esc(n)}">★ ${esc(n)} ✕</button>`).join('')}</div>`
+      :'<p class="sub">Non hai ancora preferiti: cerca un giocatore qui sopra, oppure tocca ☆ accanto al suo nome in «Tutte». Riceverai una notifica per ogni sua nuova notizia.</p>'}
+    <div id="newsBody">${nomi.length?newsTable(true):''}</div>
   </section>`;
 }
 function viewAltro(){
@@ -1966,7 +2044,7 @@ function render(){
   const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,news:viewNews,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
-  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter')?fe.id:null;
+  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
   $('#view').innerHTML=avvisoNotifiche()+avvisoPenalita()+v;
   disegnaCampana();
@@ -1978,7 +2056,7 @@ function render(){
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0)}
+function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -1988,6 +2066,8 @@ document.addEventListener('click',async e=>{
   }
   if(b.dataset.tab)return go(b.dataset.tab);
   if(b.dataset.news!==undefined)return apriNotizia(b.dataset.news,b.dataset.chi);
+  if(b.dataset.stella!==undefined){if(b.closest('#prefCerca'))ui.prefFilter='';return cambiaPreferito(b.dataset.stella)}
+  if(b.dataset.vista!==undefined){ui.newsVista=b.dataset.vista;return render()}
   if(b.id==='lettoreChiudi')return chiudiNotizia();
   if(b.id==='campana')return toccoCampana();
   if(b.id==='notifSi')return attivaNotifiche();
@@ -2236,6 +2316,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='numPaste')ui.numPaste=e.target.value;
   if(e.target.id==='injuryFilter'){ui.injuryFilter=e.target.value;render()}
   if(e.target.id==='newsFilter'){ui.newsFilter=e.target.value;const el=document.getElementById('newsBody');if(el)el.innerHTML=newsTable()}
+  if(e.target.id==='prefFilter'){ui.prefFilter=e.target.value;const el=document.getElementById('prefCerca');if(el)el.innerHTML=prefSuggeriti()}
   if(e.target.id==='faFilter'){ui.faFilter=e.target.value;const el=document.getElementById('faList');if(el)el.innerHTML=faRowsHtml(faFiltered(faList()))}
 });
 document.addEventListener('change',e=>{
@@ -2287,7 +2368,7 @@ document.addEventListener('change',e=>{
   }
 });
 /* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
-const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','faFilter','faRole'];
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','faFilter','faRole'];
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
@@ -2295,6 +2376,8 @@ function start(saved){
   indexBox();render();
   bootCloud();
   leggiNotifiche();
+  leggiPreferiti();
+  if(String(window.FANTA_VAI||'').startsWith('news:'))vaiDaAvviso(window.FANTA_VAI);
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 // orologio: niente qui dipende da un click o da un dato nuovo, quindi senza questo timer il blocco

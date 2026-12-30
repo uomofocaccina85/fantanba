@@ -252,13 +252,22 @@ const NOTIFICHE={
 if(PUSH_POSSIBILE)navigator.serviceWorker.addEventListener('message',e=>{
   if(e.data&&e.data.fantaVai)window.dispatchEvent(new CustomEvent('fanta:vai',{detail:e.data.fantaVai}));
 });
+/* ---------- giocatori preferiti: ognuno vede e cambia solo i suoi ---------- */
+const PREFERITI={
+  async elenco(){const{data,error}=await sb.from('preferiti').select('chiave,nome').order('nome');if(error)throw error;return data},
+  async aggiungi(chiave,nome,chiavi){
+    const{error}=await sb.from('preferiti').insert({chiave,nome,chiavi});
+    if(error&&error.code!=='23505')throw error; // 23505: c'era già (aggiunto da un altro dispositivo)
+  },
+  async togli(chiave){const{error}=await sb.from('preferiti').delete().eq('chiave',chiave);if(error)throw error},
+};
 async function apriApp(){
   const stato=clone(cache.get('league/state').data);
   const fa=clone((cache.get('league/fa')||{}).data||{});
   const{rose,credits,...resto}=stato;
   window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
   window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
-  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE};
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI};
   // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
   let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
   const p=pendenti();
