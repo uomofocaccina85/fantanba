@@ -21,17 +21,17 @@
 :root{
   --bg:#f3f4f7; --surface:#ffffff; --ink:#14192b; --muted:#5d6580; --line:#dfe2ec;
   --accent:#d4470f; --accent-ink:#ffffff; --accent-soft:#fde8de;
-  --good:#12805c; --bad:#c2293a; --warn:#a15c00; --warn-soft:#fff1d6;
+  --good:#12805c; --bad:#c2293a; --warn:#a15c00; --warn-soft:#fff1d6; --mio:#a16b00;
   --f-display:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0f1220; --surface:#181c30; --ink:#eceef7; --muted:#9aa2c0; --line:#2a2f4a;
   --accent:#ff7a43; --accent-ink:#1a0d05; --accent-soft:#3a2418;
-  --good:#3ccf9b; --bad:#ff6b7b; --warn:#f0b24a; --warn-soft:#352a12; color-scheme:dark}}
+  --good:#3ccf9b; --bad:#ff6b7b; --warn:#f0b24a; --warn-soft:#352a12; --mio:#ffc933; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1220; --surface:#181c30; --ink:#eceef7; --muted:#9aa2c0; --line:#2a2f4a;
   --accent:#ff7a43; --accent-ink:#1a0d05; --accent-soft:#3a2418;
-  --good:#3ccf9b; --bad:#ff6b7b; --warn:#f0b24a; --warn-soft:#352a12; color-scheme:dark}
+  --good:#3ccf9b; --bad:#ff6b7b; --warn:#f0b24a; --warn-soft:#352a12; --mio:#ffc933; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;
   padding-block:0 calc(128px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -199,6 +199,7 @@ button.stella[aria-pressed=true]{color:#e09b00}
 .pg-tab .pg-sep>th,.pg-tab .pg-sep>td{font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--muted);padding-top:10px}
 .pg-tab tfoot th,.pg-tab tfoot td{font-weight:700;border-bottom:0}
 .pg-fuori{font-size:12px;color:var(--muted);padding:6px 14px 0;margin:0}
+.pg-tab tr>th.pg-mio,.pg-fuori .pg-mio{color:var(--mio);font-weight:800}
 nav.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:6;
   padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
 nav.bar .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(var(--col,6),minmax(max-content,1fr));gap:4px 2px}
@@ -291,7 +292,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=c6853a44f6"></script>
-<script src="boot.js?v=c6853a44f6"></script>
+<script src="config.js?v=c576006d39"></script>
+<script src="boot.js?v=c576006d39"></script>
 </body>
 </html>

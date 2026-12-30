@@ -2044,13 +2044,19 @@ function pgSquadraRiga(s,p,casa){
   return `<span class="pg-sq${p.stato==='post'&&!s.v?' persa':''}">${teamBadge(s.s)}<span class="pg-nome">${esc(s.n||s.s)}${casa?' <span aria-label="in casa">🏠</span>':''}</span><b class="num">${p.stato==='pre'?'':esc(s.p??'')}</b></span>`;
 }
 const PG_COL=['MIN','PT','RIM','AST','REC','STO','PP','FAL','TIRI','3PT','TL','+/-'];
-function pgTabella(id,s,i,stato){
-  const riga=x=>`<tr><th scope="row">${esc(x.n)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
+// la rosa di chi sta usando l'app (senza gli allenatori), per colorarne i giocatori
+function pgMiei(){
+  const i=window.FANTA&&window.FANTA.team!=null?window.FANTA.team:MY_TEAM,t=i!=null&&S.teams[i];
+  return new Set(((t&&S.rose&&S.rose[t.name])||[]).filter(p=>p.s!=='COACH').map(p=>faKey(p.n)));
+}
+function pgTabella(id,s,i,stato,miei){
+  const mio=x=>!!x.f&&miei.has(faKey(x.f)),nome=x=>mio(x)?`<span class="pg-mio">${esc(x.n)}</span>`:esc(x.n);
+  const riga=x=>`<tr><th scope="row"${mio(x)?' class="pg-mio"':''}>${esc(x.n)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
   const giocato=s.giocatori.filter(x=>x.v),tit=giocato.filter(x=>x.tit),panca=giocato.filter(x=>!x.tit);
   const sep=panca.length&&tit.length?`<tr class="pg-sep"><th>Panchina</th><td colspan="${PG_COL.length}"></td></tr>`:'';
   // chi non ha giocato: per scelta dell'allenatore, oppure per un altro motivo (infortunio…)
   const fermi=s.giocatori.filter(x=>!x.v),scelta=x=>!x.no||/COACH/i.test(x.no);
-  const panchinari=fermi.filter(scelta).map(x=>esc(x.n)),altri=fermi.filter(x=>!scelta(x)).map(x=>esc(x.n)+' ('+esc(String(x.no).toLowerCase())+')');
+  const panchinari=fermi.filter(scelta).map(nome),altri=fermi.filter(x=>!scelta(x)).map(x=>nome(x)+' ('+esc(String(x.no).toLowerCase())+')');
   return `<div class="pg-sqt">${teamBadge(s.s)}<strong>${esc(s.n||s.s)}</strong></div>
     <div class="pg-tab" data-scorri="${esc(id)}-${i}"><table><thead><tr><th scope="col">Giocatore</th>${PG_COL.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${tit.map(riga).join('')}${sep}${panca.map(riga).join('')}</tbody>
@@ -2062,11 +2068,11 @@ function pgBox(p){
   const b=PG.box.get(p.id);
   if(!b)return `<p class="sub">${PG.errore?'Non riesco a caricare il boxscore, riprovo tra poco.':'Carico il boxscore…'}</p>`;
   if(!b.squadre.some(s=>s.giocatori.some(x=>x.v)))return '<p class="sub">Il boxscore non è ancora disponibile.</p>';
-  const n=Math.max(4,...b.squadre.map(s=>s.q.length));
+  const n=Math.max(4,...b.squadre.map(s=>s.q.length)),miei=pgMiei();
   const teste=Array.from({length:n},(_,i)=>i<4?i+1:i===4?'OT':(i-3)+'OT');
   return `<table class="pg-q"><thead><tr><th></th>${teste.map(x=>`<th scope="col">${x}</th>`).join('')}<th scope="col">T</th></tr></thead>
     <tbody>${b.squadre.map(s=>`<tr><th scope="row">${esc(s.s)}</th>${teste.map((x,i)=>`<td>${esc(s.q[i]??'')}</td>`).join('')}<td><b>${esc(s.p??'')}</b></td></tr>`).join('')}</tbody></table>
-    ${b.squadre.map((s,i)=>pgTabella(p.id,s,i,b.stato)).join('')}`;
+    ${b.squadre.map((s,i)=>pgTabella(p.id,s,i,b.stato,miei)).join('')}`;
 }
 function pgGara(p){
   const vivo=p.stato==='in',giocata=p.stato!=='pre'&&!/POSTPONED|CANCEL|FORFEIT/.test(p.tipo||''),aperta=giocata&&PG.aperta===p.id;
