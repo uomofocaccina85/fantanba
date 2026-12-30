@@ -261,13 +261,19 @@ const PREFERITI={
   },
   async togli(chiave){const{error}=await sb.from('preferiti').delete().eq('chiave',chiave);if(error)throw error},
 };
+/* ---------- partite NBA: le legge il server (funzione «partite») da ESPN ---------- */
+const PARTITE=async corpo=>{
+  const{data,error}=await sb.functions.invoke('partite',{body:corpo});
+  if(error)throw error;
+  return data;
+};
 async function apriApp(){
   const stato=clone(cache.get('league/state').data);
   const fa=clone((cache.get('league/fa')||{}).data||{});
   const{rose,credits,...resto}=stato;
   window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
   window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
-  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI};
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI,partite:PARTITE};
   // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
   let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
   const p=pendenti();

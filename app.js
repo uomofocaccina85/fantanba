@@ -970,10 +970,11 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['rose','Rose'],['svincolati','Svincolati'],['calendario','Calendario'],['squadre','Formazioni'],['voti','Voti'],['classifica','Classifica'],['infortuni','Infortuni'],['news','News'],['penalita','Penalità'],['giornata','Giornata'],['scambi','Scambi'],['altro','Dati']];
+const TABS=[['rose','Rose'],['svincolati','Svincolati'],['calendario','Calendario'],['squadre','Formazioni'],['voti','Voti'],['classifica','Classifica'],['infortuni','Infortuni'],['news','News'],['penalita','Penalità'],['partite','Partite'],['giornata','Giornata'],['scambi','Scambi'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
+  $('#nav').style.setProperty('--col',Math.ceil(tabs.length/2));
   $('#gday').textContent='Giornata '+S.giornata;
 }
 function nPlayers(){const a=S.box.length,d=S.box.filter(p=>p.dnp).length;return{a,d,played:a-d}}
@@ -1991,6 +1992,179 @@ function chiudiNotizia(daIndietro){
 }
 window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaNews))chiudiNotizia(true)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')chiudiNotizia()});
+/* ---------- Partite: le partite NBA di ogni notte, lette da ESPN attraverso il server ---------- */
+const PG_DA='20261001',PG_A='20270630';
+const PG={giorno:'',base:'',dati:new Map(),box:new Map(),aperta:'',timer:null,seq:0,errore:false,centra:true,scroll:0,scorri:{}};
+const pgFmt=o=>new Intl.DateTimeFormat('it-IT',o);
+const PG_ORA=pgFmt({hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'});
+const PG_SETT=pgFmt({weekday:'short',timeZone:'UTC'}),PG_MESE=pgFmt({month:'short',timeZone:'UTC'});
+const PG_LUNGA=pgFmt({weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}),PG_CORTA=pgFmt({weekday:'long',day:'numeric',timeZone:'UTC'});
+const pgData=g=>new Date(Date.UTC(+g.slice(0,4),+g.slice(4,6)-1,+g.slice(6)));
+const pgIso=g=>g.slice(0,4)+'-'+g.slice(4,6)+'-'+g.slice(6);
+const pgPiu=(g,n)=>{const d=pgData(g);d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10).replace(/-/g,'')};
+// le partite hanno la data americana: in Italia sono la notte tra quel giorno e il successivo.
+// Fino alle 15 italiane resta in primo piano la notte appena giocata, poi si passa a quella che viene.
+function pgStanotte(){
+  const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()-9*36e5));
+  return p.replace(/-/g,'');
+}
+function pgTitolo(g){
+  const d=pgPiu(g,1);
+  return 'Notte tra '+(g.slice(0,6)===d.slice(0,6)?PG_CORTA:PG_LUNGA).format(pgData(g))+' e '+PG_LUNGA.format(pgData(d));
+}
+function pgPrepara(){
+  const oggi=pgStanotte();
+  if(!PG.giorno||PG.base!==oggi){PG.giorno=oggi;PG.base=oggi;PG.aperta='';PG.centra=true}
+}
+let pgStriscia={oggi:'',html:''};
+function pgGiorni(){
+  const oggi=pgStanotte();
+  if(pgStriscia.oggi!==oggi){
+    let h='';
+    for(let g=PG_DA;g<=PG_A;g=pgPiu(g,1)){
+      const d=pgData(g);
+      h+=`<button class="pg-g${g===oggi?' oggi':''}" data-giorno="${g}" aria-pressed="false"><span>${g===oggi?'Stanotte':PG_SETT.format(d)}</span><b>${d.getUTCDate()}</b><span>${PG_MESE.format(d)}</span></button>`;
+    }
+    pgStriscia={oggi,html:h};
+  }
+  return pgStriscia.html;
+}
+function pgStato(p){
+  const t=p.tipo||'';
+  if(/POSTPONED/.test(t))return 'Rinviata';
+  if(/CANCEL|FORFEIT/.test(t))return 'Annullata';
+  if(p.stato==='pre')return /DELAY/.test(t)?'In ritardo':p.orario===false?'Da definire':PG_ORA.format(new Date(p.t));
+  const ot=p.periodo>5?(p.periodo-4)+'OT':'OT';
+  if(p.stato==='post')return p.periodo>4?'Finale '+ot:'Finale';
+  if(/HALFTIME/.test(t))return 'Intervallo';
+  const q=p.periodo>4?ot:'Q'+p.periodo;
+  return /END_PERIOD/.test(t)?'Fine '+q:q+' · '+p.orologio;
+}
+function pgSquadraRiga(s,p,casa){
+  return `<span class="pg-sq${p.stato==='post'&&!s.v?' persa':''}">${teamBadge(s.s)}<span class="pg-nome">${esc(s.n||s.s)}${casa?' <span aria-label="in casa">🏠</span>':''}</span><b class="num">${p.stato==='pre'?'':esc(s.p??'')}</b></span>`;
+}
+const PG_COL=['MIN','PT','RIM','AST','REC','STO','PP','FAL','TIRI','3PT','TL','+/-'];
+function pgTabella(id,s,i,stato){
+  const riga=x=>`<tr><th scope="row">${esc(x.n)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
+  const giocato=s.giocatori.filter(x=>x.v),tit=giocato.filter(x=>x.tit),panca=giocato.filter(x=>!x.tit);
+  const sep=panca.length&&tit.length?`<tr class="pg-sep"><th>Panchina</th><td colspan="${PG_COL.length}"></td></tr>`:'';
+  // chi non ha giocato: per scelta dell'allenatore, oppure per un altro motivo (infortunio…)
+  const fermi=s.giocatori.filter(x=>!x.v),scelta=x=>!x.no||/COACH/i.test(x.no);
+  const panchinari=fermi.filter(scelta).map(x=>esc(x.n)),altri=fermi.filter(x=>!scelta(x)).map(x=>esc(x.n)+' ('+esc(String(x.no).toLowerCase())+')');
+  return `<div class="pg-sqt">${teamBadge(s.s)}<strong>${esc(s.n||s.s)}</strong></div>
+    <div class="pg-tab" data-scorri="${esc(id)}-${i}"><table><thead><tr><th scope="col">Giocatore</th>${PG_COL.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
+    <tbody>${tit.map(riga).join('')}${sep}${panca.map(riga).join('')}</tbody>
+    ${s.totali?`<tfoot><tr><th scope="row">Totale</th>${s.totali.map(v=>`<td>${esc(v)}</td>`).join('')}</tr></tfoot>`:''}</table></div>
+    ${panchinari.length?`<p class="pg-fuori">${stato==='in'?'Non ancora entrati':'Non entrati'}: ${panchinari.join(', ')}</p>`:''}
+    ${altri.length?`<p class="pg-fuori">Fuori: ${altri.join(', ')}</p>`:''}`;
+}
+function pgBox(p){
+  const b=PG.box.get(p.id);
+  if(!b)return `<p class="sub">${PG.errore?'Non riesco a caricare il boxscore, riprovo tra poco.':'Carico il boxscore…'}</p>`;
+  if(!b.squadre.some(s=>s.giocatori.some(x=>x.v)))return '<p class="sub">Il boxscore non è ancora disponibile.</p>';
+  const n=Math.max(4,...b.squadre.map(s=>s.q.length));
+  const teste=Array.from({length:n},(_,i)=>i<4?i+1:i===4?'OT':(i-3)+'OT');
+  return `<table class="pg-q"><thead><tr><th></th>${teste.map(x=>`<th scope="col">${x}</th>`).join('')}<th scope="col">T</th></tr></thead>
+    <tbody>${b.squadre.map(s=>`<tr><th scope="row">${esc(s.s)}</th>${teste.map((x,i)=>`<td>${esc(s.q[i]??'')}</td>`).join('')}<td><b>${esc(s.p??'')}</b></td></tr>`).join('')}</tbody></table>
+    ${b.squadre.map((s,i)=>pgTabella(p.id,s,i,b.stato)).join('')}`;
+}
+function pgGara(p){
+  const vivo=p.stato==='in',giocata=p.stato!=='pre'&&!/POSTPONED|CANCEL|FORFEIT/.test(p.tipo||''),aperta=giocata&&PG.aperta===p.id;
+  const dentro=`<span class="pg-squadre">${pgSquadraRiga(p.ospite,p,false)}${pgSquadraRiga(p.casa,p,true)}</span>
+    <span class="pg-stato">${vivo?'<i class="pg-live" aria-hidden="true"></i>':''}${esc(pgStato(p))}${giocata?`<span class="pg-apri">${aperta?'Chiudi ▴':'Boxscore ▾'}</span>`:''}</span>`;
+  return `<section class="card pg-gara${vivo?' viva':''}">${giocata?`<button class="pg-testata" data-gara="${esc(p.id)}" aria-expanded="${aperta}">${dentro}</button>`:`<div class="pg-testata">${dentro}</div>`}${aperta?`<div class="pg-box">${pgBox(p)}</div>`:''}</section>`;
+}
+function pgCorpo(){
+  if(!window.FANTA||!window.FANTA.partite)return '<p class="sub">Le partite si vedono dal sito della lega.</p>';
+  const d=PG.dati.get(PG.giorno),testa=`<h3 class="pg-notte">${pgTitolo(PG.giorno)}</h3>`;
+  if(!d)return testa+`<p class="sub">${PG.errore?'Non riesco a caricare le partite, riprovo tra poco.':'Carico le partite…'}</p>`;
+  const avviso=PG.errore?'<p class="sub">Connessione assente: i dati potrebbero non essere aggiornati.</p>':'';
+  return testa+avviso+(d.length?d.map(pgGara).join(''):'<p class="sub">Nessuna partita in questa notte.</p>');
+}
+function viewPartite(){
+  pgPrepara();
+  return `<section class="card">
+    <div class="pg-top"><h2>Partite NBA</h2><input type="date" id="pgCalendario" aria-label="Scegli una data" min="${pgIso(PG_DA)}" max="${pgIso(PG_A)}" value="${pgIso(PG.giorno)}"></div>
+    <div class="pg-giorni" id="pgGiorni">${pgGiorni()}</div>
+    <button id="pgOggi" class="ghost" hidden>Torna a stanotte</button>
+  </section>
+  <div id="pgCorpo">${pgCorpo()}</div>`;
+}
+// giorno scelto in evidenza (e portato al centro quando serve)
+function pgSegna(){
+  const s=$('#pgGiorni');if(!s)return;
+  s.querySelectorAll('[aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));
+  const scelto=s.querySelector(`[data-giorno="${PG.giorno}"]`);
+  if(scelto)scelto.setAttribute('aria-pressed','true');
+  const c=$('#pgCalendario');if(c&&document.activeElement!==c)c.value=pgIso(PG.giorno);
+  $('#pgOggi').hidden=PG.giorno===pgStanotte();
+  if(PG.centra&&scelto&&s.clientWidth){s.scrollLeft=scelto.offsetLeft-(s.clientWidth-scelto.offsetWidth)/2;PG.scroll=s.scrollLeft;PG.centra=false}
+  else s.scrollLeft=PG.scroll;
+}
+function pgRiposiziona(){document.querySelectorAll('#pgCorpo [data-scorri]').forEach(e=>{e.scrollLeft=PG.scorri[e.dataset.scorri]||0})}
+function pgDopoDisegno(){pgSegna();pgRiposiziona()}
+// aggiorna solo l'elenco, senza rifare la pagina: il calendario e le tabelle restano dove sono
+function pgRidisegna(){
+  const c=$('#pgCorpo');if(!c)return;
+  const h=pgCorpo();if(c.dataset.h===h)return;
+  const y=window.scrollY;
+  c.innerHTML=h;c.dataset.h=h;pgRiposiziona();window.scrollTo(0,y);
+}
+function pgFerma(){clearTimeout(PG.timer);PG.timer=null}
+async function pgCarica(){
+  pgFerma();
+  if(ui.tab!=='partite'||!window.FANTA||!window.FANTA.partite)return;
+  const seq=++PG.seq,giorno=PG.giorno,box=PG.aperta?[PG.aperta]:[];
+  let r=null,limite;
+  try{
+    r=await Promise.race([window.FANTA.partite({giorno,box}),new Promise((_,ko)=>{limite=setTimeout(()=>ko(new Error('tempo scaduto')),20000)})]);
+    if(!r||!Array.isArray(r.partite))throw new Error('risposta non valida');
+    PG.dati.set(giorno,r.partite);
+    Object.entries(r.box||{}).forEach(([id,v])=>PG.box.set(id,v));
+  }catch(e){r=null}
+  clearTimeout(limite);
+  if(seq!==PG.seq||ui.tab!=='partite')return; // nel frattempo è partita una richiesta più nuova, o si è cambiata scheda
+  PG.errore=!r;
+  pgRidisegna();pgProgramma();
+}
+// quando richiedere di nuovo: ogni 10 secondi se si gioca, all'ora d'inizio se si deve ancora giocare, mai se è tutto finito
+function pgProgramma(){
+  pgFerma();
+  if(ui.tab!=='partite'||document.visibilityState!=='visible')return;
+  const d=PG.dati.get(PG.giorno)||[],box=PG.aperta&&PG.box.get(PG.aperta);
+  const inCorso=d.some(p=>p.stato==='in')||!!(box&&box.stato==='in');
+  const attese=d.filter(p=>p.stato==='pre'&&!/POSTPONED|CANCEL|FORFEIT/.test(p.tipo||''));
+  let fra=0;
+  if(PG.errore||inCorso)fra=10000;
+  else if(attese.length){const manca=Math.min(...attese.map(p=>Date.parse(p.t)||0))-Date.now();fra=manca<60000?(manca>-36e5*6?10000:300000):Math.min(manca-30000,300000)}
+  if(fra)PG.timer=setTimeout(pgCarica,fra);
+}
+function pgScegli(g,centra){
+  if(!/^\d{8}$/.test(g)||g<PG_DA||g>PG_A)return;
+  PG.giorno=g;PG.base=pgStanotte();PG.aperta='';PG.errore=false;PG.centra=!!centra;
+  pgSegna();pgRidisegna();pgCarica();
+}
+function pgApri(id){
+  PG.aperta=PG.aperta===id?'':id;
+  pgRidisegna();
+  // se si è chiuso un boxscore più in alto, la partita toccata resta in vista
+  const el=document.querySelector(`#pgCorpo [data-gara="${CSS.escape(id)}"]`),alto=el?el.getBoundingClientRect().top:99;
+  if(alto<70)window.scrollBy(0,alto-70);
+  if(PG.aperta)pgCarica();else pgProgramma();
+}
+document.addEventListener('change',e=>{if(e.target.id==='pgCalendario'&&e.target.value)pgScegli(e.target.value.replace(/-/g,''),true)});
+document.addEventListener('scroll',e=>{
+  const x=e.target;if(!x||x===document||!x.dataset)return;
+  if(x.id==='pgGiorni')PG.scroll=x.scrollLeft;else if(x.dataset.scorri)PG.scorri[x.dataset.scorri]=x.scrollLeft;
+},true);
+document.addEventListener('visibilitychange',()=>{
+  if(ui.tab!=='partite')return;
+  if(document.visibilityState!=='visible')return pgFerma();
+  if(PG.base!==pgStanotte())render(); // è passato un giorno con l'app aperta
+  pgCarica();
+});
+window.addEventListener('online',()=>{if(ui.tab==='partite')pgCarica()});
+
 function viewNews(){
   const pronti=!!(PREFERITI&&PREF),mie=pronti&&ui.newsVista==='preferiti';
   const viste=pronti?`<div class="chips">${[['tutte','Tutte'],['preferiti','★ Preferiti ('+PREF.size+')']].map(([v,l])=>`<button class="chip" data-vista="${v}" aria-pressed="${(mie?'preferiti':'tutte')===v}">${l}</button>`).join('')}</div>`:'';
@@ -2035,7 +2209,7 @@ function render(){
   fixTeamCodes();
   ensureRosterFreeze();
   renderNav();
-  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,news:viewNews,altro:viewAltro}[ui.tab]();
+  const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,news:viewNews,partite:viewPartite,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter')?fe.id:null;
@@ -2044,13 +2218,14 @@ function render(){
   disegnaCampana();
   applyReadOnlyUI();
   renderRole();
+  if(ui.tab==='partite')pgDopoDisegno();
   window.scrollTo(0,y);
   if(refocusId){
     const el=document.getElementById(refocusId);
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti()}
+function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -2058,7 +2233,10 @@ document.addEventListener('click',async e=>{
   if(b.dataset.lightbox!==undefined){
     $('#lightboxImg').src=b.dataset.lightbox;$('#lightbox').hidden=false;return;
   }
-  if(b.dataset.tab)return go(b.dataset.tab);
+  if(b.dataset.tab){if(b.dataset.tab==='partite'&&ui.tab==='partite')PG.giorno='';return go(b.dataset.tab)} // ritoccando «Partite» si torna a stanotte
+  if(b.dataset.giorno!==undefined)return pgScegli(b.dataset.giorno);
+  if(b.dataset.gara!==undefined)return pgApri(b.dataset.gara);
+  if(b.id==='pgOggi')return pgScegli(pgStanotte(),true);
   if(b.dataset.news!==undefined)return apriNotizia(b.dataset.news,b.dataset.chi);
   if(b.dataset.stella!==undefined){if(b.closest('#prefCerca'))ui.prefFilter='';return cambiaPreferito(b.dataset.stella)}
   if(b.dataset.vista!==undefined){ui.newsVista=b.dataset.vista;return render()}
@@ -2371,6 +2549,7 @@ function start(saved){
   bootCloud();
   leggiNotifiche();
   leggiPreferiti();
+  if(ui.tab==='partite')pgCarica();
   if(String(window.FANTA_VAI||'').startsWith('news:'))vaiDaAvviso(window.FANTA_VAI);
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});

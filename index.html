@@ -157,9 +157,51 @@ button.stella[aria-pressed=true]{color:#e09b00}
 .pen-ctl .pts{min-width:30px;text-align:center}
 .pen-ctl button{min-width:44px;min-height:40px;font-size:18px}
 .coachin{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;align-items:center;margin-bottom:8px}
+.pg-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.card .pg-top h2{margin:0}
+.pg-top input{width:auto;min-height:36px;padding:5px 8px;font-size:14px}
+.pg-giorni{position:relative;display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.pg-g{flex:0 0 60px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 0;min-height:62px;line-height:1.15}
+.pg-g span{font-size:10.5px;font-weight:600;color:var(--muted)}
+.pg-g b{font-size:19px;font-family:var(--f-display)}
+.pg-g.oggi{border-color:var(--accent)}
+.pg-g[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pg-g[aria-pressed=true] span{color:inherit}
+#pgOggi{width:100%;margin-top:6px;min-height:36px;padding:4px;font-size:13px}
+#pgOggi[hidden]{display:none}
+.pg-notte{font-size:14px;color:var(--muted);margin:4px 2px 10px}
+.card.pg-gara{padding:0;overflow:hidden}
+.pg-testata{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:10px;align-items:center;width:100%;border:0;border-radius:0;background:transparent;color:var(--ink);padding:9px 14px;text-align:left;font:inherit;font-weight:500}
+.pg-squadre{display:block;min-width:0}
+.pg-sq{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 0}
+.pg-sq .pg-nome{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-sq b{font-size:20px}
+.pg-sq.persa{color:var(--muted)}
+.pg-stato{display:block;text-align:center;font-size:13px;font-weight:600;color:var(--muted);border-left:1px solid var(--line);padding-left:8px;font-variant-numeric:tabular-nums}
+.pg-gara.viva .pg-stato{color:var(--bad)}
+.pg-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:5px;animation:pg-batte 1.4s ease-in-out infinite}
+@keyframes pg-batte{50%{opacity:.2}}
+@media (prefers-reduced-motion:reduce){.pg-live{animation:none}}
+.pg-apri{display:block;font-size:11px;font-weight:600;color:var(--accent);margin-top:4px}
+.pg-box{border-top:1px solid var(--line);padding:10px 0 12px}
+.pg-box>.sub{padding:0 14px;margin:0}
+.pg-q{margin:0 10px 6px;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.pg-q th,.pg-q td{padding:2px 8px;text-align:right}
+.pg-q thead th{color:var(--muted);font-weight:600}
+.pg-q tbody th{text-align:left}
+.pg-sqt{display:flex;align-items:center;gap:8px;padding:10px 14px 4px}
+.pg-tab{overflow-x:auto}
+.pg-tab table{border-collapse:collapse;min-width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pg-tab th,.pg-tab td{padding:6px 7px;text-align:right;border-bottom:1px solid var(--line)}
+.pg-tab tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:14px;max-width:132px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.pg-tab thead th{font-size:10.5px;font-weight:700;color:var(--muted)}
+.pg-tab tbody td:nth-child(3),.pg-tab tfoot td:nth-child(3){font-weight:800}
+.pg-tab .pg-sep>th,.pg-tab .pg-sep>td{font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--muted);padding-top:10px}
+.pg-tab tfoot th,.pg-tab tfoot td{font-weight:700;border-bottom:0}
+.pg-fuori{font-size:12px;color:var(--muted);padding:6px 14px 0;margin:0}
 nav.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:6;
   padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
-nav.bar .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 2px}
+nav.bar .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(var(--col,6),minmax(max-content,1fr));gap:4px 2px}
 nav.bar button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:8px 0;min-height:48px;border-radius:8px}
 nav.bar button[aria-current=page]{color:var(--accent);background:var(--accent-soft)}
 .fbtn{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed var(--accent);color:var(--accent);border-radius:8px;min-height:44px;padding:8px 14px;font-weight:600;cursor:pointer}
@@ -249,7 +291,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=bf62eb9b1b"></script>
-<script src="boot.js?v=bf62eb9b1b"></script>
+<script src="config.js?v=c6853a44f6"></script>
+<script src="boot.js?v=c6853a44f6"></script>
 </body>
 </html>
