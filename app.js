@@ -1865,14 +1865,15 @@ function newsTable(){
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
-/* lettore: la pagina di NBC dentro l'app. Senza allow-top-navigation non può portare via l'app */
+/* lettore: la pagina di NBC dentro l'app, con i suoi script spenti: niente banner dei cookie,
+   tracciamento o pubblicità. Senza allow-top-navigation non può portare via l'app */
 const NBC_URL=/^https:\/\/www\.nbcsports\.com\//;
 function apriNotizia(u,chi){
   if(!NBC_URL.test(u))return;
   const attesa=document.createElement('p');attesa.textContent='Carico la notizia…';
   const f=document.createElement('iframe');
   f.title='Notizia di NBC Sports';
-  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+  f.setAttribute('sandbox','allow-same-origin allow-popups allow-popups-to-escape-sandbox'); // senza allow-scripts
   f.src=u;
   $('#lettoreCorpo').replaceChildren(attesa,f);
   $('#lettoreTitolo').textContent=chi;
