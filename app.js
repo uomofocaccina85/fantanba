@@ -86,6 +86,10 @@ function activeLockTurno(){ // il turno (se c'è) che blocca ADESSO le formazion
   return null;
 }
 // Dopo «Chiudi giornata» le formazioni sono vuote; gli utenti le reinseriscono solo quando c'è la foto del calendario della nuova giornata
+function turnoInCorso(){ // l'ultimo turno iniziato di cui mancano ancora i voti
+  const now=Date.now();
+  return turniOf(S.giornata).reduce((a,x)=>!x.published&&now>=new Date(x.lockAt).getTime()?Math.max(a,x.n):a,0);
+}
 function attesaCalendario(){const c=S.calendar&&S.calendar[S.giornata];return !(c&&(c.photos||[]).length)}
 function lineupsLockedForUsers(){return attesaCalendario()||!!activeLockTurno()}
 function turno1(){return turniOf(S.giornata).find(x=>x.n===1)}
@@ -966,7 +970,7 @@ function viewSvincolati(){
 }
 
 /* ---------- viste ---------- */
-const TABS=[['giornata','Giornata'],['voti','Voti'],['calendario','Calendario'],['squadre','Formazioni'],['classifica','Classifica'],['penalita','Penalità'],['rose','Rose'],['svincolati','Svincolati'],['scambi','Scambi'],['infortuni','Infortuni'],['news','News'],['altro','Dati']];
+const TABS=[['rose','Rose'],['svincolati','Svincolati'],['calendario','Calendario'],['squadre','Formazioni'],['voti','Voti'],['classifica','Classifica'],['infortuni','Infortuni'],['news','News'],['penalita','Penalità'],['giornata','Giornata'],['scambi','Scambi'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
   $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
@@ -1047,8 +1051,6 @@ function viewCalendario(){
   const en=calEntry(g);
   const photos=en.photos||[];
   const photoHtml=photos.length?`<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">${photos.map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:90px;border-radius:8px;object-fit:cover">`).join('')}</div>`:'';
-  const lockT=(!AUTH.isOwner)?activeLockTurno():null;
-  const lockMsg=lockT?`<div class="warnbox">Le formazioni sono bloccate per tutti tranne l'amministratore: il turno ${lockT.n} è iniziato. Si sbloccano quando pubblica i voti di quel turno.</div>`:'';
   if(!AUTH.isOwner){
     // Gli utenti vedono solo l'immagine del calendario: nessun controllo di gestione per loro.
     const histPhotos=Object.keys(S.calendar||{}).map(Number).filter(n=>n!==g&&(S.calendar[n].photos||[]).length).sort((a,b)=>b-a);
@@ -1057,7 +1059,6 @@ function viewCalendario(){
       <h2>Calendario · Giornata ${g}</h2>
       ${photos.length?photoHtml:'<p class="sub">L\'amministratore non ha ancora caricato il calendario di questa giornata.</p>'}
     </section>
-    ${lockMsg}
     ${histPhotos.length?`<section class="card"><h2>Giornate precedenti</h2>${histPhotos.map(n=>`<details class="hist"><summary>Giornata ${n}</summary>
         <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${(S.calendar[n].photos||[]).map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:70px;border-radius:8px;object-fit:cover">`).join('')}</div>
       </details>`).join('')}</section>`:''}`;
@@ -1090,7 +1091,6 @@ function viewCalendario(){
     ${ui.calMsg?`<div class="status">${esc(ui.calMsg)}</div>`:''}
     ${photoHtml}
   </section>
-  ${lockMsg}
   <section class="card">
     <h2>Turni della giornata ${g}</h2>
     ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: aggiungili qui sotto, altrimenti le formazioni non si bloccano.</p>'}
@@ -1122,7 +1122,7 @@ const nomeSlot=n=>n?esc(n):'<span class="det">Da scegliere</span>';
 function detailLine(r){
   if(!r.name)return '';
   const c=r.c;
-  if(r.kind==='coach')return 'Punti inseriti a mano';
+  if(r.kind==='coach')return '';
   if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
   if(c.status==='missing')return '<span class="tag-bad">Non trovato nel boxscore</span>';
   const p=c.p;
@@ -1156,7 +1156,7 @@ function viewSquadre(){
     const names=list.map(x=>x.n);
     const has=names.some(n=>norm(n)===norm(cur));
     const curP=roster.find(x=>norm(x.n)===norm(cur));
-    return (has?'':`<option selected value="${esc(cur)}">${cur?esc(cur):'— scegli —'}${curP&&curP.t?' · '+esc(curP.t.trim())+esc(matchupText(curP.t)):''}</option>`)+list.map(x=>`<option value="${esc(x.n)}" ${norm(x.n)===norm(cur)?'selected':''}>${esc(x.n)}${x.t?' · '+esc(x.t.trim()):''}${esc(matchupText(x.t))}${hasPlayed(x.n)?' · ha già giocato':''}</option>`).join('');
+    return (has?'':`<option selected value="${esc(cur)}">${cur?esc(cur):'— scegli —'}${curP&&curP.t?' · '+esc(curP.t.trim())+esc(matchupText(curP.t)):''}</option>`)+list.map(x=>`<option value="${esc(x.n)}" ${norm(x.n)===norm(cur)?'selected':''}>${esc(x.n)}${x.t?' · '+esc(x.t.trim()):''}${esc(matchupText(x.t))}</option>`).join('');
   };
   const rosterOf=name=>roster.find(x=>norm(x.n)===norm(name));
   // Panchina: il sesto uomo è a tutti gli effetti una riserva (non può fare il capitano, ma
@@ -1181,7 +1181,7 @@ function viewSquadre(){
     const rp=rosterOf(r.name);
     return `<div class="pcard ${extraCls||''}">
       <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num">${r.name?fmt(r.val):'—'}</span></div>
-      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}${played?' <span class="tag-bad">già giocato</span>':''}</div></div>
+      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
       <div class="pc-det">${detailLine(r)}</div>
       ${sel}${capInput}
@@ -1200,7 +1200,7 @@ function viewSquadre(){
   const coachHtml=ct.rows.filter(r=>r.kind==='coach').map((r,i)=>{
     const sel=(ui.edit&&canEdit&&!coachLocked)?`<select data-slot="coach:${i}" aria-label="Allenatore">${opts(r.name,['COACH'],false)}</select>`:'';
     const rp=rosterOf(r.name);
-    return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${nomeSlot(r.name)}</div>${matchupHtml(rp&&rp.t)}<div class="det">${detailLine(r)}</div>${sel}</div>
+    return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${nomeSlot(r.name)}</div>${matchupHtml(rp&&rp.t)}${sel}</div>
       <div class="pts num">${r.name?fmt(r.val):'—'}</div></div>`;
   }).join('');
   const benchCardsHtml=ct.rows.filter(r=>r.kind==='ris').map((r,i)=>{
@@ -1230,8 +1230,8 @@ function viewSquadre(){
     ${ui.lineupMsg?`<div class="status" style="white-space:pre-line">${esc(ui.lineupMsg)}</div>`:''}
   </details>`:'';
   const editBtnHtml=canEdit?`<button id="editBtn" class="${ui.edit?'primary':''}">${ui.edit?'Fatto':'Modifica formazione'}</button>`:'';
-  const lockBanner=(mine&&lockT&&!rec)?`<div class="warnbox">Formazione bloccata: il turno ${lockT.n} è iniziato. Si sblocca quando l'amministratore pubblica i voti di quel turno (sezione Calendario).</div>`:'';
-  const frozenBanner=(frozen&&!rec)?`<div class="warnbox">La rosa di questa giornata è congelata dall'inizio del turno 1: puoi solo spostare tra i giocatori già scelti allora (titolari, sesto uomo e panchina), e l'allenatore non può più cambiare per il resto della giornata.</div>`:'';
+  const inCorso=turnoInCorso();
+  const turnoBanner=inCorso?`<div class="warnbox">Turno ${inCorso} in corso</div>`:'';
   const recBanner=rec?`<div class="warnbox">Formazione non inserita prima del turno 1: vale quella del turno 1 della giornata ${t.recuperataDa}, bloccata per tutta la giornata.${AUTH.isOwner?' Solo tu, da amministratore, puoi correggerla.':''}</div>`:'';
   const attesaBanner=attesa?`<div class="warnbox">Le formazioni della giornata ${S.giornata} si aprono quando l'amministratore carica il calendario.</div>`:'';
   const noMatchupHint=(!attesa&&!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">${!AUTH.isOwner?'Turni e avversari non ancora inseriti: la foto è in Calendario.':attesaCalendario()?'Carica il calendario di questa giornata nella scheda Calendario.':'Avversari non ancora inseriti: manda la foto del calendario in chat.'}</p>`:'';
@@ -1241,8 +1241,7 @@ function viewSquadre(){
     <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
     ${attesaBanner}
     ${recBanner}
-    ${lockBanner}
-    ${frozenBanner}
+    ${turnoBanner}
     ${noMatchupHint}
     ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
     ${body}
@@ -1323,7 +1322,6 @@ function viewPenalita(){
   const reg=((PEN&&PEN.registro)||[]).slice().reverse();
   const btn=(r,d)=>AUTH.isOwner?`<button data-pen="${esc(r.name)}" data-d="${d}" ${d<0&&!r.n?'disabled':''} aria-label="${d<0?'Togli':'Aggiungi'} una penalità a ${esc(r.name)}">${d<0?'−':'+'}</button>`:'';
   return `<section class="card"><h2>Penalità</h2>
-    <p class="sub">+1 in automatico a chi non inserisce la formazione prima del turno 1.</p>
     <div class="list">${L.map(r=>`<div class="li pen"><div class="nm">${esc(r.name)}</div><div class="pen-ctl">${btn(r,-1)}<span class="pts num">${PEN?r.n:'…'}</span>${btn(r,1)}</div></div>`).join('')}</div>
   </section>${reg.length?`<section class="card"><h2>Assegnate in automatico</h2><div class="list">${reg.map(v=>`<div class="li pen"><div class="nm">${esc(v.squadra)}</div><div class="sub">Giornata ${Number(v.g)}</div></div>`).join('')}</div></section>`:''}`;
 }
@@ -1336,13 +1334,12 @@ function viewClassifica(){
   const hist=(S.history||[]).slice().reverse();
   const dres=res.slice().sort((x,y)=>y.total-x.total);
   const dayCard=`<section class="card"><div class="row"><h2 class="grow">Classifica di giornata ${S.giornata}</h2>${hasDay?'<button id="exDay">Immagine</button>':''}</div>
-    <p class="sub">${hasDay?'Punti fantasy e punti classifica assegnati. Si aggiorna con il boxscore caricato.':AUTH.isOwner?'Carica un boxscore nella scheda Giornata per vedere la classifica.':'La classifica di giornata compare quando ci sono i voti.'}</p>
-    ${hasDay?`<div class="list">${dres.map(r=>`<div class="li" data-open="${S.teams.findIndex(t=>t.name===r.name)}" style="cursor:pointer"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div><div><div class="pts num">${fmt(r.total)}</div><div class="lp">+${r.lp} class.</div></div></div>`).join('')}</div>`:''}
+    ${hasDay?'':`<p class="sub">${AUTH.isOwner?'Carica un boxscore nella scheda Giornata per vedere la classifica.':'La classifica di giornata compare quando ci sono i voti.'}</p>`}
+    ${hasDay?`<div class="list" style="margin-top:6px">${dres.map(r=>`<div class="li" data-open="${S.teams.findIndex(t=>t.name===r.name)}" style="cursor:pointer"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div><div><div class="pts num">${fmt(r.total)}</div><div class="lp">+${r.lp} class.</div></div></div>`).join('')}</div>`:''}
   </section>`;
   return dayCard+`<section class="card">
     <div class="row"><h2 class="grow">Classifica generale</h2><button id="exClass2">Immagine</button>${AUTH.isOwner?`<button id="editTot" class="${corr?'primary':''}">${corr?'Fatto':'Correggi totali'}</button>`:''}</div>
-    <p class="sub">Dopo la giornata ${S.giornata-1}.${hasDay?' In verde i punti che porta la giornata '+S.giornata+' se la chiudi ora.':''}</p>
-    <div class="list">${L.map(r=>`<div class="li"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div>
+    <div class="list" style="margin-top:6px">${L.map(r=>`<div class="li"><div class="pos ${r.rank===1?'first':''}">${r.rank}</div><div class="nm">${esc(r.name)}</div>
       <div>${corr?`<input type="number" inputmode="numeric" style="width:84px" data-tot="${esc(r.name)}" value="${r.pts}" aria-label="Totale ${esc(r.name)}">`:`<div class="pts num">${r.pts}</div>${hasDay?`<div class="lp">+${lpOf(r.name)}</div>`:''}`}</div></div>`).join('')}</div>
   </section>
   <section class="card"><h2>Storico giornate</h2>
@@ -1617,12 +1614,11 @@ async function imgVoti(only,stretta){
   }));
   const bh=cts.map(c=>44+(c.rows.every(r=>!r.name)?1:c.rows.length)*28+10);
   const rowsN=Math.ceil(teams.length/cols);
-  let H=pad+70;const ys=[];for(let r=0;r<rowsN;r++){let m=0;for(let c=0;c<cols;c++){const k=r*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
+  let H=pad+46;const ys=[];for(let r=0;r<rowsN;r++){let m=0;for(let c=0;c<cols;c++){const k=r*cols+c;if(k<teams.length)m=Math.max(m,bh[k])}ys.push(H);H+=m+gap}
   H+=pad-gap+10;
   const w=only!=null?560:stretta?420:W;const bw2=una?w-pad*2:bw;
   const [cv,x]=mk(w,H);
   txt(x,'FantaNBA · Voti giornata '+S.giornata,pad,pad+18,'700 '+(stretta?22:28)+'px '+FD,CV.hdrInk);
-  txt(x,'C capitano ×2 · R riserva ×½ · ALL allenatore · n.e. non entrato',pad,pad+48,'400 '+(stretta?11:13)+'px '+FB,CV.hdrMut);
   teams.forEach((ti,k)=>{teamBlock(x,S.teams[ti],cts[k],pad+(k%cols)*(bw2+gap),ys[Math.floor(k/cols)],bw2,jerseyImgs)});
   return cv;
 }
@@ -1872,13 +1868,12 @@ function viewInfortuni(){
       <div class="tblwrap"><table class="itbl"><thead><tr><th>Giocatore</th><th>Pos</th><th>Infortunio</th><th>Stato</th><th>Agg.</th></tr></thead><tbody>${rows}</tbody></table></div>
     </div>`;
   }).join('');
-  return `<section class="card"><h2>Injury report</h2>
-    ${AUTH.isOwner?`<textarea id="injuryPaste" placeholder="Incolla qui l'elenco infortuni…" aria-label="Injury report da incollare">${esc(ui.injuryPaste||'')}</textarea>
+  return `${AUTH.isOwner?`<section class="card"><h2>Injury report</h2>
+    <textarea id="injuryPaste" placeholder="Incolla qui l'elenco infortuni…" aria-label="Injury report da incollare">${esc(ui.injuryPaste||'')}</textarea>
     <div class="row" style="margin-top:8px"><button class="primary grow" id="applyInjuries">Importa</button><button id="clearInjuries" class="danger">Svuota</button></div>
-    ${ui.injuryMsg?`<div class="status" style="white-space:pre-line">${esc(ui.injuryMsg)}</div>`:''}`:''}
-    ${S.injuriesUpdated?`<p class="sub" style="margin-top:8px">Ultimo aggiornamento${S.injuriesAuto?' automatico':' manuale'}: ${esc(S.injuriesUpdated)}</p>`:''}
-  </section>
-  <section class="card"><h2>Elenco (${filtered.length}${q&&filtered.length!==S.injuries.length?' di '+S.injuries.length:''})</h2>
+    ${ui.injuryMsg?`<div class="status" style="white-space:pre-line">${esc(ui.injuryMsg)}</div>`:''}
+  </section>`:''}
+  <section class="card"><h2>${AUTH.isOwner?'Elenco':'Injury report'} (${filtered.length}${q&&filtered.length!==S.injuries.length?' di '+S.injuries.length:''})</h2>
     <input id="injuryFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca negli infortuni" value="${esc(ui.injuryFilter||'')}" style="margin-bottom:8px">
     ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
   </section>`;
@@ -1999,8 +1994,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')chiudiNotizia()});
 function viewNews(){
   const pronti=!!(PREFERITI&&PREF),mie=pronti&&ui.newsVista==='preferiti';
   const viste=pronti?`<div class="chips">${[['tutte','Tutte'],['preferiti','★ Preferiti ('+PREF.size+')']].map(([v,l])=>`<button class="chip" data-vista="${v}" aria-pressed="${(mie?'preferiti':'tutte')===v}">${l}</button>`).join('')}</div>`:'';
-  const testa=`<h2>News NBA</h2>
-    <p class="sub">${NEWS&&NEWS.at?'Ultima novità: '+esc(quandoNews(NEWS.at))+' · ':''}fonte NBC Sports</p>${viste}`;
+  const testa=`<h2 style="margin-bottom:10px">News NBA</h2>${viste}`;
   if(!mie)return `<section class="card">${testa}
     <input id="newsFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca nelle news" value="${esc(ui.newsFilter||'')}" style="margin-bottom:8px">
     <div id="newsBody">${newsTable()}</div>
