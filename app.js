@@ -1343,9 +1343,10 @@ function toccoCampana(){
 function vaiDaAvviso(v){
   v=String(v||'');
   if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
-    const s=v.slice(5),i=s.indexOf(' ');
+    const s=v.slice(5),i=s.indexOf(' '),u=i<0?s:s.slice(0,i);
     ui.newsVista='preferiti';go('news');
-    return apriNotizia(i<0?s:s.slice(0,i),i<0?'News NBA':s.slice(i+1));
+    if(!NBC_URL.test(u))return chiudiNotizia(); // theScore non si apre dentro l'app
+    return apriNotizia(u,i<0?'News NBA':s.slice(i+1));
   }
   if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}
 }
@@ -1936,7 +1937,7 @@ function viewInfortuni(){
     ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
   </section>`;
 }
-/* ---------- news NBA: ogni minuto il database legge NBC Sports e scrive league/news ---------- */
+/* ---------- news NBA: il database legge NBC Sports (ogni minuto) e theScore (ogni dieci) e scrive league/news ---------- */
 let NEWS=null,newsAltro='';
 const NEWS_TIPI={Injury:'Infortunio',Transaction:'Mercato'};
 function quandoNews(iso){
@@ -2004,20 +2005,34 @@ function prefAvviso(){
   }[NOTIF];
   return testo?`<div class="warnbox" style="margin:0 0 10px">${testo}</div>`:'';
 }
+// NBC ha un giocatore per notizia; un titolo di theScore può citarne più d'uno, o nessuno
+const giocatoriDi=x=>x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[]);
+const SCORE_URL=/^https:\/\/www\.thescore\.com\//;
 function newsTable(mie){
-  const tutte=((NEWS&&NEWS.items)||[]).filter(x=>!mie||PREF.has(faKey(x.p)));
+  const tutte=((NEWS&&NEWS.items)||[]).filter(x=>!mie||giocatoriDi(x).some(n=>PREF.has(faKey(n))));
   if(!tutte.length)return mie?'<p class="sub">Nessuna notizia recente sui tuoi preferiti.</p>':'<p class="sub">Le notizie non sono ancora arrivate.</p>';
   // quale squadra del fanta ha il giocatore in rosa
   const di=new Map();
   S.teams.forEach((t,i)=>(S.rose[t.name]||[]).forEach(p=>di.set(faKey(p.n),i)));
+  const fanta=n=>{const i=di.get(faKey(n));return i!=null?S.teams[i].name:''};
   const q=mie?'':norm(ui.newsFilter||'');
-  const rows=tutte.map(x=>({x,i:di.get(faKey(x.p))}))
-    .filter(({x,i})=>!q||[x.p,x.sq,x.h,i!=null?S.teams[i].name:''].some(v=>norm(v||'').includes(q)))
-    .map(({x,i})=>{
-      const chi=i!=null?`<span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:'';
-      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · '))}</span>`;
-      const testo=NBC_URL.test(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`:esc(x.h)+sotto;
-      return `<tr><td><div class="nnome constella"><span>${esc(x.p||'—')}</span>${stella(x.p)}</div><div class="nsq">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</div></td><td>${testo}</td></tr>`;
+  const rows=tutte
+    .filter(x=>!q||[x.sq,x.h,...giocatoriDi(x).flatMap(n=>[n,fanta(n)])].some(v=>norm(v||'').includes(q)))
+    .map(x=>{
+      const daScore=x.f==='ts';
+      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo,daScore?'theScore ↗':'NBC'].filter(Boolean).join(' · '))}</span>`;
+      const titolo=`<span class="ntit">${esc(x.h)}</span>${sotto}`;
+      // NBC si legge dentro l'app; theScore si apre sul suo sito
+      const testo=daScore
+        ?(SCORE_URL.test(x.u)?`<a class="nlink" href="${esc(x.u)}" target="_blank" rel="noopener">${titolo}</a>`:esc(x.h)+sotto)
+        :(NBC_URL.test(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}">${titolo}</button>`:esc(x.h)+sotto);
+      // la sigla della squadra NBA sta col primo giocatore, ogni giocatore ha la sua squadra del fanta
+      const nomi=giocatoriDi(x);
+      const chi=(nomi.length?nomi:['']).map((n,j)=>{
+        const f=fanta(n),mio=f&&di.get(faKey(n))===MY_TEAM;
+        return`<div class="nnome constella"><span>${esc(n||(daScore?'NBA':'—'))}</span>${stella(n)}</div><div class="nsq">${!j&&x.sq?teamBadge(teamAliasNorm(x.sq)):''}${f?`<span class="fchip${mio?' mio':''}">${esc(f)}</span>`:''}</div>`;
+      }).join('');
+      return `<tr><td>${chi}</td><td>${testo}</td></tr>`;
     });
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
