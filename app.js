@@ -254,7 +254,7 @@ function lineupMove(t,campo,i,nome,membro){
   return next;
 }
 function lineupChanges(t,next){return next.starters.join('|')!==t.starters.join('|')||next.bench.join('|')!==t.bench.join('|')}
-function toastTotale(t,prima){const dopo=calcTeam(t).total;if(fmt(dopo)!==fmt(prima))toast(t.name+': totale parziale '+fmt(prima)+' → '+fmt(dopo))}
+function toastTotale(t,prima){const dopo=calcTeam(t,true).total;if(fmt(dopo)!==fmt(prima))toast(t.name+': totale parziale '+fmt(prima)+' → '+fmt(dopo))}
 
 /* ---------- formazioni rapide (incolla dal forum) ---------- */
 function editDist(a,b){
@@ -498,6 +498,20 @@ async function pushState(){
 }
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
 
+/* ---------- voti in diretta: dati presi dai boxscore di «Partite» ---------- */
+// Valgono solo per chi non è ancora in un boxscore caricato, nei turni iniziati e senza voti pubblicati.
+// Servono solo a essere mostrati: classifica e chiusura della giornata contano i boxscore caricati.
+const LV={giornata:0,giorni:new Map(),box:new Map(),stat:new Map(),coach:{},firma:'',timer:null,busy:false};
+function lvValido(e){ // il turno è ancora senza voti e la partita di quella squadra non è stata caricata
+  if(!e||LV.giornata!==S.giornata||(S.gameResults||{})[e.sq])return false;
+  const t=turniOf(S.giornata).find(x=>x.n===e.turno);return!!t&&!t.published;
+}
+function lvGiocatore(name){const e=name?LV.stat.get(faKey(name)):null;return lvValido(e)?e:null}
+function lvAllenatore(t){
+  const code=abbrOf(t.coach,t.name),e=code?LV.coach[code]:null;
+  return lvValido(e)?coachBonusFor(e.pts,e.opp):null;
+}
+
 /* ---------- motore di calcolo (stesse regole del foglio) ---------- */
 let boxIdx=null;
 function indexBox(){boxIdx=S.box.map(p=>({p,k:norm(p.n)}))}
@@ -515,9 +529,15 @@ function hasPlayed(name){
   const p=findPlayer(name);
   return !!(p&&!p.dnp);
 }
-function calcPlayer(name){
+function calcPlayer(name,vivo){
   const p=findPlayer(name);
-  if(!p)return{status:'missing',base:0};
+  if(!p){
+    const e=vivo?lvGiocatore(name):null;
+    if(!e)return{status:'missing',base:0};
+    if(e.attesa)return{status:'missing',base:0,live:true,attesa:true,inCorso:true};
+    if(e.dnp)return{status:'dnp',base:0,live:true};
+    return{status:'ok',p:e.p,...scoreLine(e.p),live:true,inCorso:e.inCorso};
+  }
   if(p.dnp)return{status:'dnp',base:0};
   return{status:'ok',p,...scoreLine(p)};
 }
@@ -529,13 +549,15 @@ function scoreLine(p){
   const base=v.reb+v.ast+v.stl+v.blk+v.tov+v.pf+v.pts+foul+bonus;
   return{v,foul,bonus,T,base};
 }
-function calcTeam(t){
+function calcTeam(t,vivo){
   const rows=[];
   const capIdx=t.captain??0;
-  t.starters.forEach((n,i)=>{const c=calcPlayer(n);const isCap=i===capIdx;const m=isCap?2:1;rows.push({kind:isCap?'cap':'tit',name:n,mult:m,c,val:c.base*m})});
-  const cp=Number(t.coachPts)||0;
-  rows.push({kind:'coach',name:t.coach,mult:1,c:{status:'manual'},val:cp});
-  t.bench.forEach(n=>{const c=calcPlayer(n);rows.push({kind:'ris',name:n,mult:.5,c,val:c.base*.5})});
+  t.starters.forEach((n,i)=>{const c=calcPlayer(n,vivo);const isCap=i===capIdx;const m=isCap?2:1;rows.push({kind:isCap?'cap':'tit',name:n,mult:m,c,val:c.base*m})});
+  let cp=Number(t.coachPts)||0,cc={status:'manual'};
+  // l'allenatore in diretta conta solo a partita finita: il suo voto dipende dal risultato
+  if(vivo&&(t.coachPts===''||t.coachPts==null)){const v=lvAllenatore(t);if(v!=null){cp=v;cc={status:'manual',live:true}}}
+  rows.push({kind:'coach',name:t.coach,mult:1,c:cc,val:cp});
+  t.bench.forEach(n=>{const c=calcPlayer(n,vivo);rows.push({kind:'ris',name:n,mult:.5,c,val:c.base*.5})});
   return{rows,total:rows.reduce((a,r)=>a+r.val,0)};
 }
 function dayResults(){
@@ -982,14 +1004,16 @@ function nPlayers(){const a=S.box.length,d=S.box.filter(p=>p.dnp).length;return{
 const SOLO_ADMIN=['giornata','scambi','altro'];
 // scheda Voti: solo l'immagine dei voti, rifatta quando cambia qualcosa che vi compare
 function chiaveVoti(){
-  return JSON.stringify([S.giornata,window.innerWidth>=800,S.teams.map(t=>[t.name,calcTeam(t).rows.map(r=>[r.kind,r.name,r.val,r.c.status,r.c.bonus||0]),(S.rose[t.name]||[]).map(p=>[p.n,p.t,p.num])])]);
+  return JSON.stringify([S.giornata,window.innerWidth>=800,S.teams.map(t=>[t.name,calcTeam(t,true).rows.map(r=>[r.kind,r.name,r.val,r.c.status,r.c.bonus||0,!!r.c.live,!!r.c.inCorso]),(S.rose[t.name]||[]).map(p=>[p.n,p.t,p.num])])]);
 }
 async function preparaVoti(chiave){
   try{
-    const cv=await imgVoti(null,window.innerWidth<800);
+    const cv=await imgVoti(null,window.innerWidth<800,true);
     const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
-    const vecchia=ui.votiUrl;
-    ui.votiUrl=URL.createObjectURL(blob);ui.votiErr='';
+    const vecchia=ui.votiUrl,url=URL.createObjectURL(blob);
+    // pronta prima di sostituirla, e con le sue misure: così la pagina non salta mentre si aggiorna
+    try{const im=new Image();im.src=url;await im.decode()}catch(e){}
+    ui.votiUrl=url;ui.votiW=cv.width/2;ui.votiH=cv.height/2;ui.votiErr='';
     if(vecchia)setTimeout(()=>URL.revokeObjectURL(vecchia),2000);
   }catch(e){ui.votiErr="Non riesco a creare l'immagine dei voti: ricarica la pagina."}
   ui.votiBusy=false;ui.votiChiave=chiave;
@@ -999,7 +1023,7 @@ function viewVoti(){
   const k=chiaveVoti();
   if(k!==ui.votiChiave&&!ui.votiBusy){ui.votiBusy=true;setTimeout(()=>preparaVoti(k),0)}
   if(!ui.votiUrl)return `<section class="card"><p class="sub">${ui.votiErr?esc(ui.votiErr):"Preparo l'immagine dei voti…"}</p></section>`;
-  return `<img class="voti" src="${ui.votiUrl}" alt="Voti di tutte le squadre, giornata ${S.giornata}">`;
+  return `<img class="voti" src="${ui.votiUrl}" width="${ui.votiW}" height="${ui.votiH}" alt="Voti di tutte le squadre, giornata ${S.giornata}">`;
 }
 function viewGiornata(){
   const res=dayResults().sort((a,b)=>b.total-a.total);
@@ -1125,6 +1149,7 @@ function detailLine(r){
   const c=r.c;
   if(r.kind==='coach')return '';
   if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
+  if(c.attesa)return '<span class="det">Non ancora entrato</span>';
   if(c.status==='missing')return '<span class="tag-bad">Non trovato nel boxscore</span>';
   const p=c.p;
   let s=`${p.pts} pt · ${p.reb} rb · ${p.ast} as · ${p.stl} st · ${p.blk} bl · ${p.tov} pp · ${p.pf} f`;
@@ -1133,7 +1158,7 @@ function detailLine(r){
   return s;
 }
 function viewSquadre(){
-  const t=S.teams[ui.team];const ct=calcTeam(t);
+  const t=S.teams[ui.team];const ct=calcTeam(t,true);
   const roster=(S.rose[t.name]||[]);
   const mine=canEditTeam(ui.team);
   const lockT=(!AUTH.isOwner)?activeLockTurno():null;
@@ -1181,7 +1206,7 @@ function viewSquadre(){
     const capInput=(ui.edit&&canEdit&&canCaptain)?`<label class="caplabel"${capTitle}><input type="radio" name="captainSel" data-cap="${i}" ${isCap?'checked':''} ${capDisabled?'disabled':''}> Capitano${capDisabled?' (bloccato)':''}</label>`:'';
     const rp=rosterOf(r.name);
     return `<div class="pcard ${extraCls||''}">
-      <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num">${r.name?fmt(r.val):'—'}</span></div>
+      <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num${lvClasse(r.c)}">${r.name?fmt(r.val):'—'}</span></div>
       <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
       <div class="pc-det">${detailLine(r)}</div>
@@ -1202,7 +1227,7 @@ function viewSquadre(){
     const sel=(ui.edit&&canEdit&&!coachLocked)?`<select data-slot="coach:${i}" aria-label="Allenatore">${opts(r.name,['COACH'],false)}</select>`:'';
     const rp=rosterOf(r.name);
     return `<div class="slot"><div style="min-width:0"><div class="nm">${slotLabel(r)}${coachIcon(rp&&rp.t)}${nomeSlot(r.name)}</div>${matchupHtml(rp&&rp.t)}${sel}</div>
-      <div class="pts num">${r.name?fmt(r.val):'—'}</div></div>`;
+      <div class="pts num${lvClasse(r.c)}">${r.name?fmt(r.val):'—'}</div></div>`;
   }).join('');
   const benchCardsHtml=ct.rows.filter(r=>r.kind==='ris').map((r,i)=>{
     const sel=(ui.edit&&canEdit)?`<select data-slot="bench:${i}" aria-label="Panchina ${i+1}">${opts(r.name,BENCH_ROLES,false,ammesso('bench',i))}</select>`:'';
@@ -1210,9 +1235,10 @@ function viewSquadre(){
     const role=roleOf(r.name,t.name);
     const roleLabel=role==='CENTRI'?'Centro':role==='ALI'?'Ala':role==='GUARDIE'?'Guardia':'';
     return `<div class="pcard bench-card">
-      <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num">${r.name?fmt(r.val):'—'}</span></div>
+      <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num${lvClasse(r.c)}">${r.name?fmt(r.val):'—'}</span></div>
       <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
+      ${r.c.live?`<div class="pc-det">${detailLine(r)}</div>`:''}
       ${sel}
     </div>`;
   }).join('');
@@ -1239,14 +1265,14 @@ function viewSquadre(){
   return `${quickHtml}${chips}<section class="card">
     <div class="row"><h2 class="grow" style="font-size:18px">${esc(t.name)}</h2>
     <button id="exTeam" aria-label="Esporta immagine">Immagine</button>${editBtnHtml}</div>
-    <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
+    <div class="tot"><span class="eyebrow">Totale parziale${lvEtichetta(ct)}</span><span class="num">${fmt(ct.total)}</span></div>
     ${attesaBanner}
     ${recBanner}
     ${turnoBanner}
     ${noMatchupHint}
     ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi era in panchina al blocco non può salire in campo né diventare capitano.</p>':''}
     ${body}
-    <div class="tot"><span class="eyebrow">Totale parziale</span><span class="num">${fmt(ct.total)}</span></div>
+    <div class="tot"><span class="eyebrow">Totale parziale${lvEtichetta(ct)}</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
 }
 
@@ -1598,17 +1624,20 @@ function teamBlock(x,t,ct,X,Y,W,jerseyImgs){
     const dim=!r.name||r.c.status==='dnp'||r.c.status==='missing';
     txt(x,fit(x,r.name||'da scegliere',W-120-(nameX-(X+46)),'500 15px '+FB),nameX,y,'500 15px '+FB,dim?CV.mut:CV.ink);
     const v=!r.name?'—':r.c.status==='dnp'?'n.e.':r.c.status==='missing'?'—':fmt(r.val);
-    txt(x,v,X+W-16,y,'600 15px '+FD,dim?CV.mut:r.val<0?CV.bad:CV.ink,'right');
+    // in arancione i voti presi dalla diretta, col pallino se la partita è ancora in corso
+    const vivo=r.c.live&&r.c.status!=='missing';
+    txt(x,v,X+W-16,y,'600 15px '+FD,vivo?CV.acc:dim?CV.mut:r.val<0?CV.bad:CV.ink,'right');
+    if(vivo&&r.c.inCorso){x.font='600 15px '+FD;x.fillStyle=CV.acc;x.beginPath();x.arc(X+W-16-x.measureText(v).width-8,y,3.5,0,2*Math.PI);x.fill()}
     if(r.c.bonus)txt(x,'+'+r.c.bonus,X+W-70,y,'600 11px '+FB,CV.good,'right');
   });
   return H;
 }
-async function imgVoti(only,stretta){
+async function imgVoti(only,stretta,vivo){
   await fonts();
   const teams=only!=null?[only]:S.teams.map((_,i)=>i);
   const una=only!=null||stretta;
   const cols=una?1:2,W=1080,gap=stretta?12:16,pad=stretta?12:24,bw=(W-pad*2-gap*(cols-1))/cols;
-  const cts=teams.map(i=>calcTeam(S.teams[i]));
+  const cts=teams.map(i=>calcTeam(S.teams[i],vivo));
   const jerseyImgs={};
   await Promise.all(teams.map(async(ti,k)=>{
     Object.assign(jerseyImgs,await jerseysFor(cts[k].rows,S.rose[S.teams[ti].name]||[]));
@@ -1620,6 +1649,12 @@ async function imgVoti(only,stretta){
   const w=only!=null?560:stretta?420:W;const bw2=una?w-pad*2:bw;
   const [cv,x]=mk(w,H);
   txt(x,'FantaNBA · Voti giornata '+S.giornata,pad,pad+18,'700 '+(stretta?22:28)+'px '+FD,CV.hdrInk);
+  const diretta=lvStato({rows:cts.flatMap(c=>c.rows)});
+  if(diretta){
+    const t=diretta==='live'?'LIVE':'provvisori',f='800 '+(stretta?12:15)+'px '+FB;
+    txt(x,t,w-pad,pad+19,f,CV.acc,'right');
+    if(diretta==='live'){x.font=f;x.fillStyle=CV.acc;x.beginPath();x.arc(w-pad-x.measureText(t).width-9,pad+18,4,0,2*Math.PI);x.fill()}
+  }
   teams.forEach((ti,k)=>{teamBlock(x,S.teams[ti],cts[k],pad+(k%cols)*(bw2+gap),ys[Math.floor(k/cols)],bw2,jerseyImgs)});
   return cv;
 }
@@ -1751,12 +1786,12 @@ function badge(x,cx,topY,icon,label,stat,isCap,big){
 }
 async function imgFormazione(ti){
   await fonts();
-  const t=S.teams[ti],ct=calcTeam(t);
+  const t=S.teams[ti],ct=calcTeam(t,true);
   const roster=S.rose[t.name]||[];
   const jerseyImgs=await jerseysFor(ct.rows,roster);
   const iconFor=r=>jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
   const roleOf=name=>{const rp=roster.find(x=>norm(x.n)===norm(name));return rp?({CENTRI:'C',ALI:'A',GUARDIE:'G'}[rp.s]||''):''};
-  const statOf=r=>r.c.status==='dnp'?{label:'N.E.',color:CV.mut}:r.c.status==='missing'?{label:'—',color:CV.mut}:{label:fmt(r.val)+' FPT',color:r.val<0?CV.bad:CV.ink};
+  const statOf=r=>r.c.status==='dnp'?{label:'N.E.',color:CV.mut}:r.c.status==='missing'?{label:'—',color:CV.mut}:{label:fmt(r.val)+' FPT',color:r.c.live?CV.acc:r.val<0?CV.bad:CV.ink};
   const lbl=(pre,name)=>(pre?pre+' ':'')+(name?displaySurname(name):'—');
   const starters=ct.rows.slice(0,6);
   const coachRow=ct.rows.find(r=>r.kind==='coach');
@@ -1772,7 +1807,8 @@ async function imgFormazione(ti){
   txt(x,t.name,pad,pad+18,'700 26px '+FD,CV.hdrInk);
   txt(x,'Formazione · Giornata '+S.giornata,pad,pad+42,'400 13px '+FB,CV.hdrMut);
   txt(x,fmt(ct.total),W-pad,pad+22,'700 26px '+FD,CV.acc,'right');
-  txt(x,'FPT totali',W-pad,pad+44,'400 12px '+FB,CV.hdrMut,'right');
+  const diretta=lvStato(ct);
+  txt(x,diretta==='live'?'FPT in diretta':diretta?'FPT provvisori':'FPT totali',W-pad,pad+44,'400 12px '+FB,CV.hdrMut,'right');
 
   const Y=pad+headerH;
   drawCourt(x,pad,Y,innerW,courtH);
@@ -2172,6 +2208,119 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('online',()=>{if(ui.tab==='partite')pgCarica()});
 
+/* ---------- voti in diretta: cosa chiedere e quando ---------- */
+// stato di un insieme di voti: 'live' se si sta giocando, 'provvisori' se le partite sono finite ma i voti non ancora caricati
+function lvStato(ct){return ct.rows.some(r=>r.c.inCorso)?'live':ct.rows.some(r=>r.c.live)?'provvisori':''}
+function lvEtichetta(ct){const s=lvStato(ct);return s?`<span class="lv-tag${s==='live'?' viva':''}">${s}</span>`:''}
+function lvClasse(c){return c.live&&c.status!=='missing'?(c.inCorso?' lv viva':' lv'):''}
+// giorno americano (AAAAMMGG) di un orario: è quello con cui ESPN elenca le partite
+function lvGiorno(iso){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso)).replace(/-/g,'')}
+function lvIniziati(){const now=Date.now();return turniOf(S.giornata).filter(t=>now>=new Date(t.lockAt).getTime())}
+function lvServe(){
+  return (ui.tab==='voti'||ui.tab==='squadre')&&document.visibilityState==='visible'
+    &&!!(window.FANTA&&window.FANTA.partite)&&!attesaCalendario()&&lvIniziati().some(t=>!t.published);
+}
+const lvSaltata=p=>/POSTPONED|CANCEL|FORFEIT/.test(p.tipo||'');
+function lvChiedi(corpo){
+  return Promise.race([window.FANTA.partite(corpo),new Promise((_,ko)=>setTimeout(()=>ko(new Error('tempo scaduto')),20000))]);
+}
+// partite di un giorno: quando sono tutte finite non si richiedono più
+async function lvElenco(d){
+  const l=LV.giorni.get(d);
+  if(l&&l.every(p=>p.stato==='post'||lvSaltata(p)))return l;
+  const r=await lvChiedi({giorno:d,box:[]});
+  if(!r||!Array.isArray(r.partite))throw new Error('risposta non valida');
+  LV.giorni.set(d,r.partite);return r.partite;
+}
+// per ogni squadra NBA la sola partita che conta: quella del calendario; se il calendario di questa
+// giornata non è stato letto nell'app, la prima che gioca dall'inizio della giornata
+async function lvContano(){
+  const g=S.giornata,turni=turniOf(g),m=matchupsOf(g),conta=new Map();
+  for(const t of lvIniziati()){
+    if(m&&t.published)continue;
+    const da=lvGiorno(t.lockAt),dopo=turni.find(x=>x.n===t.n+1);
+    const fine=dopo?lvGiorno(dopo.lockAt):pgPiu(da,m?3:1);
+    const attese=m?Object.keys(m).filter(s=>m[s].turno===t.n):null;
+    for(let d=da,i=0;i<3&&(d===da||d<fine);d=pgPiu(d,1),i++){
+      for(const p of await lvElenco(d)){
+        if(lvSaltata(p))continue;
+        for(const [s,avv] of [[p.casa.s,p.ospite.s],[p.ospite.s,p.casa.s]]){
+          if(conta.has(s)||(m&&m[s]&&(m[s].turno!==t.n||m[s].opp!==avv)))continue;
+          conta.set(s,{p,turno:t});
+        }
+      }
+      if(attese&&attese.every(s=>conta.has(s)))break;
+    }
+  }
+  return conta;
+}
+async function lvCarica(){
+  clearTimeout(LV.timer);LV.timer=null;
+  if(LV.busy||!lvServe())return;
+  LV.busy=true;
+  const g=S.giornata;let fra=30000;
+  try{
+    const conta=await lvContano(),vive=new Map(); // partita -> squadre per cui conta
+    conta.forEach((x,s)=>{
+      if(x.turno.published||x.p.stato==='pre')return;
+      if(!vive.has(x.p.id))vive.set(x.p.id,{p:x.p,turno:x.turno.n,squadre:new Set()});
+      vive.get(x.p.id).squadre.add(s);
+    });
+    const da=[...vive.keys()].filter(id=>{const b=LV.box.get(id);return!b||b.stato!=='post'});
+    for(let i=0;i<da.length;i+=3){
+      const r=await lvChiedi({box:da.slice(i,i+3)});
+      Object.entries((r&&r.box)||{}).forEach(([id,v])=>LV.box.set(id,v));
+    }
+    const stat=new Map(),coach={};
+    vive.forEach(({p,turno,squadre},id)=>{
+      const b=LV.box.get(id);
+      ((b&&b.squadre)||[]).forEach(q=>{
+        if(!squadre.has(q.s))return;
+        q.giocatori.forEach(x=>{
+          if(!x.f)return;
+          const base={sq:q.s,turno};
+          if(x.v){const n=i=>Number(x.v[i])||0;stat.set(faKey(x.f),{...base,p:{n:x.f,mp:x.v[0],pts:n(1),reb:n(2),ast:n(3),stl:n(4),blk:n(5),tov:n(6),pf:n(7)},inCorso:b.stato==='in'})}
+          else stat.set(faKey(x.f),{...base,...(b.stato==='post'?{dnp:true}:{attesa:true})});
+        });
+      });
+      if(p.stato!=='post')return;
+      [[p.casa,p.ospite],[p.ospite,p.casa]].forEach(([a,o])=>{if(squadre.has(a.s)&&a.p!=null&&o.p!=null)coach[a.s]={sq:a.s,turno,pts:a.p,opp:o.p}});
+      // chi è in una rosa ma a partita finita non compare nel boxscore (inattivo) non è sceso in campo
+      if(b&&b.stato==='post')Object.values(S.rose||{}).forEach(l=>(l||[]).forEach(x=>{
+        const sq=String(x.t||'').trim().toUpperCase(),k=faKey(x.n);
+        if(x.s!=='COACH'&&squadre.has(sq)&&!stat.has(k))stat.set(k,{sq,turno,dnp:true});
+      }));
+    });
+    LV.giornata=g;LV.stat=stat;LV.coach=coach;
+    // ogni 20 secondi se si gioca, altrimenti alla prossima palla a due o al prossimo turno
+    const aperte=[...conta.values()].filter(x=>!x.turno.published).map(x=>x.p);
+    const prossime=[...aperte.filter(p=>p.stato==='pre').map(p=>Date.parse(p.t)),...turniOf(g).map(t=>Date.parse(t.lockAt)).filter(x=>x>Date.now())].filter(Boolean);
+    fra=aperte.some(p=>p.stato==='in')?20000:prossime.length?Math.min(Math.max(Math.min(...prossime)-Date.now(),20000),600000):600000;
+  }catch(e){fra=30000} // senza rete restano i voti di prima
+  LV.busy=false;
+  if(!lvServe())return;
+  LV.timer=setTimeout(lvCarica,fra);
+  lvDisegna();
+}
+// si ridisegna solo se è cambiato qualcosa, e non mentre si sta scegliendo o scrivendo
+function lvDisegna(){
+  const firma=JSON.stringify([LV.giornata,[...LV.stat],LV.coach]);
+  if(firma===LV.firma)return;
+  const a=document.activeElement;
+  if(a&&(a.tagName==='SELECT'||a.tagName==='TEXTAREA')){clearTimeout(LV.timer);LV.timer=setTimeout(lvCarica,8000);return}
+  LV.firma=firma;
+  const aperti=[...document.querySelectorAll('#view details')].map(d=>d.open);
+  render();
+  document.querySelectorAll('#view details').forEach((d,i)=>{if(aperti[i])d.open=true});
+}
+function lvFerma(){clearTimeout(LV.timer);LV.timer=null}
+function lvAvvia(){
+  if(!lvServe())return lvFerma();
+  if(!LV.busy&&!LV.timer)lvCarica();
+}
+document.addEventListener('visibilitychange',()=>{lvFerma();lvAvvia()});
+window.addEventListener('online',()=>{lvFerma();lvAvvia()});
+
 function viewNews(){
   const pronti=!!(PREFERITI&&PREF),mie=pronti&&ui.newsVista==='preferiti';
   const viste=pronti?`<div class="chips">${[['tutte','Tutte'],['preferiti','★ Preferiti ('+PREF.size+')']].map(([v,l])=>`<button class="chip" data-vista="${v}" aria-pressed="${(mie?'preferiti':'tutte')===v}">${l}</button>`).join('')}</div>`:'';
@@ -2227,12 +2376,13 @@ function render(){
   renderRole();
   if(ui.tab==='partite')pgDopoDisegno();
   window.scrollTo(0,y);
+  lvAvvia();
   if(refocusId){
     const el=document.getElementById(refocusId);
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
+function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -2513,7 +2663,7 @@ document.addEventListener('change',e=>{
     const n=+t.dataset.turnoat,at=parseLocalInput(t.value),en=calEntry(S.giornata),turno=en.turni.find(x=>x.n===n);
     if(turno&&at){turno.lockAt=at.toISOString();save();render();toast(`Orario del turno ${n} aggiornato`)}
     return}
-  if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq).total,nome=sq.starters[+t.dataset.cap];
+  if(t.dataset.cap!==undefined){const sq=S.teams[ui.team],prima=calcTeam(sq,true).total,nome=sq.starters[+t.dataset.cap];
     if(hasPlayed(nome)&&+t.dataset.cap!==(sq.captain??0)&&!eraCapitano(sq,nome)){toast('Ha già giocato: non può diventare capitano');render();return}
     fissaRiferimento(sq);sq.captain=+t.dataset.cap;save();render();toastTotale(sq,prima);syncTeamFormation(ui.team);return}
   if(t.dataset.cred!==undefined){S.credits[t.dataset.cred]=t.value===''?null:Number(t.value);save();render();return}
@@ -2529,7 +2679,7 @@ document.addEventListener('change',e=>{
   else if(t.dataset.tot!==undefined){S.standings[t.dataset.tot]=Number(t.value)||0;save();render()}
   else if(t.dataset.slot){
     const [f,i]=t.dataset.slot.split(':');const team=S.teams[ui.team];const v=t.value;
-    const en=calEntry(S.giornata),totPrima=calcTeam(team).total;
+    const en=calEntry(S.giornata),totPrima=calcTeam(team,true).total;
     if(f==='coach'){
       if(!AUTH.isOwner&&en.frozen){toast("L'allenatore non può più cambiare per questa giornata");return}
       team.coach=v;

@@ -146,6 +146,10 @@ button.stella[aria-pressed=true]{color:#e09b00}
 .bench-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding-top:10px;margin-top:6px}
 .tot .num{font-size:26px}
+.pts.lv{color:var(--accent)}
+.pts.viva::before,.lv-tag.viva::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:5px;vertical-align:middle;animation:pg-batte 1.4s ease-in-out infinite}
+.lv-tag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){.pts.viva::before,.lv-tag.viva::before{animation:none}}
 .li.pen{grid-template-columns:minmax(0,1fr) auto}
 .pen-ctl{display:flex;align-items:center;gap:8px}
 .pen-ctl .pts{min-width:30px;text-align:center}
@@ -287,7 +291,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=cfb9fdf63a"></script>
-<script src="boot.js?v=cfb9fdf63a"></script>
+<script src="config.js?v=2f5e0fe6d9"></script>
+<script src="boot.js?v=2f5e0fe6d9"></script>
 </body>
 </html>
