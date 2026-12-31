@@ -50,6 +50,20 @@ faState(S);
 let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
+/* ---------- aggiornando la pagina si resta dov'era ---------- */
+// Scheda aperta, squadra scelta e prova «come utente» si ricordano finché l'app resta aperta:
+// ricaricandola si ritrovano. Valgono solo per chi le aveva (non per chi entra dopo di lui).
+const VISTA='fantanba-vista',VISTA_CAMPI=['tab','team','teamR','newsVista','prefChi'];
+let anteprima=false; // l'amministratore sta guardando l'app come un utente normale
+const chiSono=()=>window.FANTA?window.FANTA.team+(window.FANTA.isAdmin?' admin':''):'';
+function leggiVista(){try{const v=JSON.parse(sessionStorage.getItem(VISTA));return v&&v.chi===chiSono()?v:null}catch(e){return null}}
+function ricordaVista(){
+  const v={chi:chiSono(),anteprima};
+  VISTA_CAMPI.forEach(k=>{v[k]=ui[k]});
+  try{sessionStorage.setItem(VISTA,JSON.stringify(v))}catch(e){}
+}
+// modifiche dell'amministratore non ancora arrivate al server: prima vanno inviate
+function modificheInSospeso(){try{return Object.keys(JSON.parse(localStorage.getItem('fantanba-da-inviare'))||{}).length>0}catch(e){return false}}
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
 let FA_REMOTE=null;
 let MY_ID=null,MY_TEAM=null,FORM_DOCS={},FORM_READY=false,myTeamJumped=false;
@@ -3035,6 +3049,7 @@ function viewAltro(){
 
 function render(){
   if(!AUTH.isOwner&&SOLO_ADMIN.includes(ui.tab))ui.tab='voti';
+  ricordaVista();
   fixTeamCodes();
   ensureRosterFreeze();
   renderNav();
@@ -3421,6 +3436,13 @@ const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPas
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
+  const vista=leggiVista();
+  if(vista){
+    VISTA_CAMPI.forEach(k=>{if(vista[k]!==undefined)ui[k]=vista[k]});
+    if(!TABS.some(([k])=>k===ui.tab))ui.tab='voti';
+    anteprima=!!vista.anteprima;
+    myTeamJumped=true; // la squadra che si stava guardando non viene sostituita dalla propria
+  }
   if(SCHEDE_AVVISO.includes(window.FANTA_VAI))ui.tab=window.FANTA_VAI;
   indexBox();crAllineaReport();crCalcola();render();
   crLeggi();
@@ -3456,6 +3478,8 @@ async function bootCloud(){
   REAL_IS_OWNER=AUTH.isOwner;
   try{MY_ID=user?await user.id():null}catch(e){MY_ID=null}
   MY_TEAM=window.FANTA.team;
+  anteprima=REAL_IS_OWNER&&anteprima&&!modificheInSospeso();
+  if(anteprima){AUTH.isOwner=false;render()} // si stava provando come utente: si continua così
   applyReadOnlyUI();renderRole();
   if(!db)return;
   try{
@@ -3626,5 +3650,6 @@ document.addEventListener('change',e=>{
 function togglePreviewGuest(){
   if(!REAL_IS_OWNER)return; // solo il vero amministratore può provare questa vista, ed è sempre reversibile
   AUTH.isOwner=!AUTH.isOwner;
+  anteprima=!AUTH.isOwner;
   applyReadOnlyUI();renderRole();render();
 }
