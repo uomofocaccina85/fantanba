@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
@@ -1435,7 +1435,7 @@ function vaiDaAvviso(v){
   chiudiScheda(true);
   if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
     const s=v.slice(5),i=s.indexOf(' ');
-    ui.newsVista='preferiti';go('news');
+    ui.newsVista='preferiti';ui.prefChi='';go('news');
     return apriNotizia(i<0?s:s.slice(0,i),i<0?'News NBA':s.slice(i+1));
   }
   if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}
@@ -2097,14 +2097,14 @@ function prefAvviso(){
 }
 // NBC ha un giocatore per notizia; un titolo di theScore può citarne più d'uno, o nessuno
 const giocatoriDi=x=>x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[]);
-function newsTable(mie){
-  const tutte=((NEWS&&NEWS.items)||[]).filter(x=>!mie||giocatoriDi(x).some(n=>PREF.has(faKey(n))));
-  if(!tutte.length)return mie?'<p class="sub">Nessuna notizia recente sui tuoi preferiti.</p>':'<p class="sub">Le notizie non sono ancora arrivate.</p>';
+function newsTable(){
+  const tutte=(NEWS&&NEWS.items)||[];
+  if(!tutte.length)return'<p class="sub">Le notizie non sono ancora arrivate.</p>';
   // quale squadra del fanta ha il giocatore in rosa
   const di=new Map();
   S.teams.forEach((t,i)=>(S.rose[t.name]||[]).forEach(p=>di.set(faKey(p.n),i)));
   const fanta=n=>{const i=di.get(faKey(n));return i!=null?S.teams[i].name:''};
-  const q=mie?'':norm(ui.newsFilter||'');
+  const q=norm(ui.newsFilter||'');
   const rows=tutte
     .filter(x=>!q||[x.sq,x.h,...giocatoriDi(x).flatMap(n=>[n,fanta(n)])].some(v=>norm(v||'').includes(q)))
     .map(x=>{
@@ -2122,6 +2122,128 @@ function newsTable(mie){
   if(!rows.length)return'<p class="sub">Nessun risultato per questa ricerca.</p>';
   return `<div class="tblwrap ntwrap"><table class="itbl ntbl"><thead><tr><th>Giocatore</th><th>Notizia</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
+/* preferiti: i giocatori in fila da scorrere di lato e, sotto, tutte le loro notizie. Il server le
+   conserva tutte: se ne leggono trenta alla volta, le più vecchie man mano che si scende */
+const ARCH={chiave:null,righe:[],cursore:null,fine:false,carico:false,errore:false,giro:0,quando:0};
+const idNotizia=x=>x.f==='ts'?'ts:'+((/\/news\/(\d+)/.exec(x.u)||[])[1]||x.u):x.u;
+const senzaSuffisso=n=>String(n).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,'').split(/\s+/);
+const nomeBreve=n=>{const p=senzaSuffisso(n);return p.length<2?p[0]:p[0][0]+'. '+p.slice(1).join(' ')};
+const cognome=n=>{const p=senzaSuffisso(n);return p.slice(1).join(' ')||p[0]};
+const iniziali=n=>{const p=senzaSuffisso(n);return(p[0][0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()};
+function quandoFa(iso){
+  const min=Math.floor((Date.now()-new Date(iso))/6e4);
+  if(isNaN(min))return'';
+  return min<1?'adesso':min<60?min+' min fa':min<1440?Math.floor(min/60)+' h fa':quandoNews(iso);
+}
+function filaPreferiti(){
+  // squadra NBA e numero di maglia di ciascuno: dalle rose, altrimenti dalla lista giocatori o dalle notizie
+  const scheda=new Map();
+  S.teams.forEach(x=>(S.rose[x.name]||[]).forEach(p=>{if(p.s!=='COACH')scheda.set(faKey(p.n),{t:p.t,num:p.num})}));
+  faList().forEach(e=>{if(!scheda.has(e.k))scheda.set(e.k,{t:e.t})});
+  ((NEWS&&NEWS.items)||[]).forEach(x=>{if(x.p&&!scheda.has(faKey(x.p)))scheda.set(faKey(x.p),{t:x.sq})});
+  const miei=[...PREF].sort((a,b)=>cognome(a[1]).localeCompare(cognome(b[1])));
+  return`<div class="pfila" id="pfila"><button class="pcirc piu" data-prefpiu aria-expanded="${ui.prefPiu}" aria-label="${ui.prefPiu?'Chiudi la ricerca':'Aggiungi un giocatore'}"><span class="pimg">${ui.prefPiu?'×':'+'}</span><span class="pnome">${ui.prefPiu?'Chiudi':'Aggiungi'}</span></button>${miei.length?'<span class="psep"></span>':''}${miei.map(([k,n])=>{
+    const g=scheda.get(k)||{};
+    return`<button class="pcirc" data-pchi="${esc(k)}" aria-pressed="${ui.prefChi===k}" aria-label="Notizie di ${esc(n)}"><span class="pimg">${jerseyIcon(teamAliasNorm(g.t||''),g.num||iniziali(n))}</span><span class="pnome">${esc(nomeBreve(n))}</span></button>`;
+  }).join('')}</div>`;
+}
+// nomi scelti: il giocatore toccato nella fila, altrimenti tutti i preferiti
+const scelti=()=>ui.prefChi&&PREF.has(ui.prefChi)?new Map([[ui.prefChi,PREF.get(ui.prefChi)]]):PREF;
+function notiziePreferite(){
+  const chi=scelti(),tutte=new Map();
+  if(ARCH.chiave===chiaveArchivio())ARCH.righe.forEach(x=>tutte.set(idNotizia(x),x));
+  // le ultime arrivate (league/news) vincono su quelle dell'archivio; quelle più vecchie del punto
+  // in cui è arrivato l'archivio aspettano il loro turno, così non restano buchi
+  const limite=ARCH.chiave===chiaveArchivio()&&!ARCH.fine&&ARCH.cursore?new Date(ARCH.cursore.t):null;
+  ((NEWS&&NEWS.items)||[]).forEach(x=>{
+    if(!giocatoriDi(x).some(n=>chi.has(faKey(n))))return;
+    const id=idNotizia(x);
+    if(tutte.has(id)||!limite||new Date(x.t)>=limite)tutte.set(id,x);
+  });
+  return[...tutte.values()].sort((a,b)=>new Date(b.t)-new Date(a.t));
+}
+const chiaviArchivio=()=>[...new Set([...scelti().values()].flatMap(chiaviDi))].sort();
+const chiaveArchivio=()=>chiaviArchivio().join(',');
+function listaNotizie(){
+  const righe=notiziePreferite();
+  const di=new Map();
+  S.teams.forEach((t,i)=>(S.rose[t.name]||[]).forEach(p=>di.set(faKey(p.n),i)));
+  const carte=righe.map(x=>{
+    const chi=giocatoriDi(x).map(n=>{
+      const i=di.get(faKey(n));
+      return`<span class="ncchi">${esc(n)}${i!=null?` <span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:''}</span>`;
+    }).join('');
+    const quando=[quandoFa(x.t),x.f==='ts'?'theScore':'NBC Sports',NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · ');
+    const dentro=`<span class="nctit">${esc(x.h)}</span><span class="ncsotto">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</span><span class="ncquando">${esc(quando)}</span>`;
+    const id=esc(idNotizia(x));
+    return sitoNews(x.u)?`<button class="ncarta" data-nid="${id}" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}">${dentro}</button>`:`<div class="ncarta" data-nid="${id}">${dentro}</div>`;
+  }).join('');
+  const chiSolo=ui.prefChi&&PREF.get(ui.prefChi);
+  const letto=ARCH.chiave===chiaveArchivio(); // lo stato dell'archivio vale solo per la scelta attuale
+  let fondo='';
+  if(letto&&ARCH.carico)fondo=righe.length?'Carico le notizie più vecchie…':'Carico le notizie…';
+  else if(letto&&ARCH.errore)fondo='Non riesco a caricare le notizie più vecchie. <button data-riprovanews>Riprova</button>';
+  else if(!righe.length)fondo=chiSolo?`Nessuna notizia su ${esc(chiSolo)}.`:'Nessuna notizia sui tuoi preferiti.';
+  else if(letto&&ARCH.fine)fondo='Non ci sono notizie più vecchie.';
+  return carte+`<p class="nfondo">${fondo}</p>`;
+}
+async function caricaArchivio(){
+  if(!PREFERITI||!PREFERITI.archivio||!PREF||!PREF.size)return;
+  const chiavi=chiaviArchivio(),chiave=chiavi.join(',');
+  if(ARCH.chiave!==chiave)Object.assign(ARCH,{chiave,righe:[],cursore:null,fine:false,carico:false,errore:false,quando:Date.now()});
+  if(ARCH.carico||ARCH.fine)return;
+  const giro=++ARCH.giro;
+  ARCH.carico=true;ARCH.errore=false;disegnaNotizie();
+  let righe=null;
+  try{righe=await PREFERITI.archivio(chiavi,ARCH.cursore)}catch(e){console.warn('archivio news',e)}
+  if(giro!==ARCH.giro||ARCH.chiave!==chiave)return; // nel frattempo è cambiata la scelta
+  ARCH.carico=false;
+  if(righe){
+    ARCH.righe.push(...righe);
+    const u=righe[righe.length-1];
+    if(u)ARCH.cursore={t:u.t,id:u.id};
+    ARCH.fine=righe.length<30;
+  }else ARCH.errore=true;
+  disegnaNotizie();
+}
+// dove si è arrivati a leggere: la scheda in cima alla lista resta dov'è anche se ne arrivano di nuove
+function puntoLista(){
+  const box=document.getElementById('nscroll');if(!box)return null;
+  const fila=document.getElementById('pfila'),p={lato:fila?fila.scrollLeft:0,giu:box.scrollTop};
+  if(box.scrollTop>8){
+    const alto=box.getBoundingClientRect().top;
+    const c=[...box.querySelectorAll('[data-nid]')].find(x=>x.getBoundingClientRect().bottom>alto+1);
+    if(c){p.id=c.dataset.nid;p.scarto=c.getBoundingClientRect().top-alto}
+  }
+  return p;
+}
+function tornaPunto(p){
+  const box=document.getElementById('nscroll');if(!box||!p)return;
+  const fila=document.getElementById('pfila');if(fila)fila.scrollLeft=p.lato;
+  box.scrollTop=p.giu;
+  const c=p.id&&[...box.querySelectorAll('[data-nid]')].find(x=>x.dataset.nid===p.id);
+  if(c)box.scrollTop+=c.getBoundingClientRect().top-box.getBoundingClientRect().top-p.scarto;
+}
+// la lista arriva fino in fondo allo schermo, sopra la barra delle sezioni
+function misuraNotizie(){
+  const box=document.getElementById('nscroll');if(!box)return;
+  const barra=document.querySelector('nav.bar'),sopra=box.getBoundingClientRect().top+window.scrollY;
+  box.style.height=Math.max(280,window.innerHeight-sopra-(barra?barra.offsetHeight:0)-6)+'px';
+}
+function controllaFondo(){
+  const box=document.getElementById('nscroll');
+  if(!box||ARCH.carico||ARCH.errore||ARCH.fine)return;
+  if(box.scrollHeight-box.scrollTop-box.clientHeight<300)caricaArchivio();
+}
+function disegnaNotizie(){
+  const el=document.getElementById('nlista');if(!el||!PREF)return;
+  const p=puntoLista();
+  el.innerHTML=listaNotizie();
+  tornaPunto(p);
+  controllaFondo();
+}
+window.addEventListener('resize',misuraNotizie);
+document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='nscroll')controllaFondo()},{capture:true,passive:true});
 /* lettore: la pagina di NBC o di theScore dentro l'app, con i suoi script spenti: niente banner dei
    cookie, tracciamento o pubblicità. La cornice non può aprire finestre né portare via l'app */
 const NBC_URL=/^https:\/\/www\.nbcsports\.com\//,SCORE_URL=/^https:\/\/www\.thescore\.com\//;
@@ -2625,14 +2747,17 @@ function viewNews(){
     <input id="newsFilter" placeholder="Cerca giocatore o squadra…" aria-label="Cerca nelle news" value="${esc(ui.newsFilter||'')}" style="margin-bottom:8px">
     <div id="newsBody">${newsTable()}</div>
   </section>`;
-  const nomi=[...PREF.values()].sort((a,b)=>a.localeCompare(b));
-  return `<section class="card">${testa}
+  if(ui.prefChi&&!PREF.has(ui.prefChi))ui.prefChi='';
+  const cerca=ui.prefPiu||!PREF.size;
+  const solo=ui.prefChi?PREF.get(ui.prefChi):'';
+  return `<section class="pref">${testa}
     ${prefAvviso()}
-    <input id="prefFilter" placeholder="Aggiungi un giocatore…" aria-label="Cerca un giocatore da aggiungere ai preferiti" autocomplete="off" value="${esc(ui.prefFilter||'')}">
-    <div id="prefCerca">${prefSuggeriti()}</div>
-    ${nomi.length?`<div class="miei">${nomi.map(n=>`<button class="chip" data-stella="${esc(n)}" aria-label="Togli dai preferiti: ${esc(n)}">★ ${esc(n)} ✕</button>`).join('')}</div>`
+    ${filaPreferiti()}
+    ${cerca?`<input id="prefFilter" placeholder="Cerca un giocatore da aggiungere…" aria-label="Cerca un giocatore da aggiungere ai preferiti" autocomplete="off" value="${esc(ui.prefFilter||'')}">
+    <div id="prefCerca">${prefSuggeriti()}</div>`:''}
+    ${solo?`<div class="psolo"><span>Solo <strong>${esc(solo)}</strong></span><button data-pchi="">Tutti</button><button data-stella="${esc(solo)}">★ Togli</button></div>`:''}
+    ${PREF.size?`<div class="nscroll" id="nscroll"><div id="nlista">${listaNotizie()}</div></div>`
       :'<p class="sub">Non hai ancora preferiti: cerca un giocatore qui sopra, oppure tocca ☆ accanto al suo nome in «Tutte». Riceverai una notifica per ogni sua nuova notizia.</p>'}
-    <div id="newsBody">${nomi.length?newsTable(true):''}</div>
   </section>`;
 }
 function viewAltro(){
@@ -2666,19 +2791,30 @@ function render(){
   const fe=document.activeElement;
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
+  const punto=puntoLista();
   $('#view').innerHTML=avvisoNotifiche()+avvisoPenalita()+v;
   disegnaCampana();
   applyReadOnlyUI();
   renderRole();
   if(ui.tab==='partite')pgDopoDisegno();
   window.scrollTo(0,y);
+  if(document.getElementById('nscroll')){
+    // dopo mezz'ora si rilegge l'archivio da capo, ma non sotto gli occhi di chi è sceso a leggere
+    if(Date.now()-ARCH.quando>18e5&&!(punto&&punto.giu>8))ARCH.chiave=null;
+    misuraNotizie();tornaPunto(punto);
+    if(!punto){ // si torna sulla vista: il giocatore scelto deve vedersi nella fila
+      const f=document.getElementById('pfila'),s=f&&f.querySelector('[aria-pressed=true]');
+      if(s)f.scrollLeft+=s.getBoundingClientRect().left-f.getBoundingClientRect().left-(f.clientWidth-s.offsetWidth)/2;
+    }
+    if(ARCH.chiave!==chiaveArchivio())caricaArchivio();else controllaFondo();
+  }
   lvAvvia();
   if(refocusId){
     const el=document.getElementById(refocusId);
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
+function go(tab){if(tab==='news'){ARCH.chiave=null;const box=document.getElementById('nscroll');if(box)box.scrollTop=0}ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -2693,6 +2829,18 @@ document.addEventListener('click',async e=>{
   if(b.dataset.news!==undefined)return apriNotizia(b.dataset.news,b.dataset.chi);
   if(b.dataset.stella!==undefined){if(b.closest('#prefCerca'))ui.prefFilter='';return cambiaPreferito(b.dataset.stella)}
   if(b.dataset.vista!==undefined){ui.newsVista=b.dataset.vista;return render()}
+  if(b.dataset.pchi!==undefined){
+    ui.prefChi=ui.prefChi===b.dataset.pchi?'':b.dataset.pchi;
+    const box=document.getElementById('nscroll');if(box)box.scrollTop=0; // un'altra scelta si legge dall'inizio
+    return render();
+  }
+  if(b.dataset.prefpiu!==undefined){
+    if(!PREF.size)return document.getElementById('prefFilter')?.focus(); // senza preferiti la ricerca è già aperta
+    ui.prefPiu=!ui.prefPiu;ui.prefFilter='';render();
+    if(ui.prefPiu)document.getElementById('prefFilter')?.focus();
+    return;
+  }
+  if(b.dataset.riprovanews!==undefined){ARCH.errore=false;return caricaArchivio()}
   if(b.id==='lettoreChiudi')return chiudiNotizia();
   if(b.id==='schedaChiudi')return chiudiScheda();
   if(b.dataset.atleta!==undefined)return apriScheda(b.dataset.atleta,b.dataset.chi);
@@ -3013,7 +3161,7 @@ document.addEventListener('change',e=>{
   }
 });
 /* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
-const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','faFilter','faRole'];
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','prefChi','prefPiu','faFilter','faRole'];
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});

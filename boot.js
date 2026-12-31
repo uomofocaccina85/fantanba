@@ -261,6 +261,12 @@ const PREFERITI={
     if(error&&error.code!=='23505')throw error; // 23505: c'era già (aggiunto da un altro dispositivo)
   },
   async togli(chiave){const{error}=await sb.from('preferiti').delete().eq('chiave',chiave);if(error)throw error},
+  // archivio delle notizie dei giocatori indicati, trenta alla volta: «prima» è l'ultima già ricevuta
+  async archivio(chiavi,prima){
+    const{data,error}=await sb.rpc('news_pagina',{chiavi,prima:prima?prima.t:null,prima_id:prima?prima.id:null,quante:30});
+    if(error)throw error;
+    return data||[];
+  },
 };
 /* ---------- partite NBA: le legge il server (funzione «partite») da ESPN ---------- */
 const PARTITE=async corpo=>{
