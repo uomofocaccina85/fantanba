@@ -247,6 +247,17 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
 body.readonly button:disabled,body.readonly input:disabled,body.readonly select:disabled{opacity:.4;cursor:not-allowed}
 body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 .calimg{cursor:zoom-in}
+.cal-foto{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.cal-foto button{min-height:36px;padding:4px 12px;font-size:13px}
+.cal-foto button.conferma{background:var(--bad);border-color:var(--bad);color:#fff}
+.turno{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.turno-testa{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.turno-testa .det{margin:0}
+.turno-gare{font-size:12.5px;line-height:1.7;color:var(--muted)}
+.turno-nuovo{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.auto-tasto{width:100%;margin-top:12px}
+.auto-box{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.auto-box .warnbox,.auto-box .sub{margin:0}
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);cursor:zoom-out}
 .lightbox[hidden]{display:none}
 .lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
@@ -315,7 +326,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=a8ef592459"></script>
-<script src="boot.js?v=a8ef592459"></script>
+<script src="config.js?v=fe6621dac5"></script>
+<script src="boot.js?v=fe6621dac5"></script>
 </body>
 </html>

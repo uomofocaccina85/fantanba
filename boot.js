@@ -135,6 +135,7 @@ async function caricaFoto(file){
   if(error)throw error;
   return{id:nome,url:sb.storage.from('calendario').getPublicUrl(nome).data.publicUrl};
 }
+async function cancellaFoto(nome){const{error}=await sb.storage.from('calendario').remove([nome]);if(error)throw error}
 const ALFABETO='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O e 1/I/L, che si confondono
 function codiceCasuale(){const r=new Uint32Array(8);crypto.getRandomValues(r);return Array.from(r,n=>ALFABETO[n%ALFABETO.length]).join('')}
 const utenti={
@@ -158,7 +159,7 @@ const utenti={
     if(error)throw error;
   },
 };
-window.claude={use:async nome=>({db:dbApi,user:userApi,downloads:{save:scarica},assets:{upload:caricaFoto}}[nome]||null)};
+window.claude={use:async nome=>({db:dbApi,user:userApi,downloads:{save:scarica},assets:{upload:caricaFoto,delete:cancellaFoto}}[nome]||null)};
 
 /* ---------- schermata di accesso ---------- */
 function dici(msg,errore){const el=$g('#gateMsg');el.textContent=msg;el.className=errore?'err':''}

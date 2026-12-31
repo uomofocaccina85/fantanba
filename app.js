@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',salvoVoti:0,avvisoChiusura:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
@@ -1104,6 +1104,80 @@ function viewGiornata(){
   </section>`;
 }
 
+/* ---------- turni e avversari dal calendario NBA ----------
+   Regola della lega: un turno per notte di partite, finché tutte le 30 squadre hanno giocato;
+   per ogni squadra conta solo la sua prima partita; il blocco è all'inizio della prima partita che conta. */
+function turniDaPartite(giorni,inizio){
+  const nba=new Set(Object.keys(TEAM_COLORS).filter(c=>c!=='NYL')),viste=new Set(),turni=[],matchups={};
+  for(const d of giorni){
+    if(d.g<inizio||viste.size>=nba.size)continue;
+    const conta=d.partite.filter(p=>nba.has(p.casa.s)&&nba.has(p.ospite.s)&&!/POSTPONED|CANCELED/i.test(p.tipo||'')&&(!viste.has(p.casa.s)||!viste.has(p.ospite.s)))
+      .sort((a,b)=>Date.parse(a.t)-Date.parse(b.t));
+    if(!conta.length)continue;
+    const n=turni.length+1;
+    conta.forEach(p=>{
+      const fuori=p.ospite.s,casa=p.casa.s;
+      if(!viste.has(fuori))matchups[fuori]={turno:n,home:false,opp:casa};
+      if(!viste.has(casa))matchups[casa]={turno:n,home:true,opp:fuori};
+      viste.add(fuori);viste.add(casa);
+    });
+    turni.push({n,lockAt:new Date(conta[0].t).toISOString(),gare:conta.map(p=>p.ospite.s+'@'+p.casa.s),daDefinire:conta.some(p=>p.orario===false)});
+  }
+  return{turni,matchups,mancano:[...nba].filter(c=>!viste.has(c))};
+}
+// le notti da cui si può far partire la giornata: quelle con partite, da ieri in avanti
+function autoNotti(giorni){return giorni.slice(0,7).filter(d=>turniDaPartite(giorni,d.g).turni.length&&turniDaPartite([d],d.g).turni.length)}
+async function autoCarica(){
+  const io=ui.auto={carico:true};render();
+  try{
+    const da=pgPiu(pgStanotte(),-1);
+    const giorni=await Promise.all(Array.from({length:14},(_,i)=>pgPiu(da,i)).map(async g=>{
+      let limite;
+      const r=await Promise.race([window.FANTA.partite({giorno:g}),new Promise((_,ko)=>{limite=setTimeout(()=>ko(new Error('tempo scaduto')),20000)})]);
+      clearTimeout(limite);
+      if(!r||!Array.isArray(r.partite))throw new Error('risposta non valida');
+      return{g,partite:r.partite};
+    }));
+    if(ui.auto!==io)return;
+    const notti=autoNotti(giorni);
+    if(!notti.length)throw new Error('nessuna partita');
+    // di partenza: la prima notte che non è ancora cominciata
+    const futura=notti.find(d=>Date.parse(turniDaPartite(giorni,d.g).turni[0].lockAt)>Date.now());
+    ui.auto={giorni,inizio:(futura||notti[notti.length-1]).g};
+  }catch(e){if(ui.auto!==io)return;ui.auto={errore:true}}
+  render();
+}
+function autoSalva(){
+  const a=ui.auto;if(!a||!a.giorni)return;
+  const en=calEntry(S.giornata);
+  if(en.turni.some(x=>x.published)){ui.auto=null;render();toast('Ci sono voti già pubblicati: i turni non si sostituiscono');return}
+  const p=turniDaPartite(a.giorni,a.inizio);
+  en.turni=p.turni.map(x=>({n:x.n,lockAt:x.lockAt,published:false}));
+  en.matchups=p.matchups;
+  ui.auto=null;ui.calMsg='';save();render();toast(`Salvati ${p.turni.length} turni`);
+}
+const fmtTurno=iso=>new Date(iso).toLocaleString('it-IT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'});
+function autoHtml(turni){
+  if(!window.FANTA||!window.FANTA.partite||turni.some(x=>x.published))return '';
+  const a=ui.auto;
+  if(!a||a.errore)return `<button id="autoTurni" class="primary auto-tasto">Compila i turni dal calendario NBA</button>
+    ${a?'<div class="warnbox">Non riesco a leggere le partite NBA. Riprova tra poco.</div>':''}`;
+  if(a.carico)return '<div class="status">Leggo le partite NBA…</div>';
+  const p=turniDaPartite(a.giorni,a.inizio);
+  const primo=p.turni[0],passato=primo&&Date.parse(primo.lockAt)<=Date.now();
+  return `<div class="auto-box">
+    <label class="det" for="autoInizio">La giornata comincia</label>
+    <select id="autoInizio">${autoNotti(a.giorni).map(d=>`<option value="${d.g}" ${d.g===a.inizio?'selected':''}>${fmtTurno(turniDaPartite(a.giorni,d.g).turni[0].lockAt)}${Date.parse(turniDaPartite(a.giorni,d.g).turni[0].lockAt)<=Date.now()?' (già iniziata)':''}</option>`).join('')}</select>
+    ${p.turni.map(x=>`<div class="turno"><div class="turno-testa"><b>Turno ${x.n}</b><span class="det">blocco ${fmtTurno(x.lockAt)}${x.daDefinire?' · orario da confermare':''}</span></div><div class="turno-gare">${x.gare.map(esc).join(' · ')}</div></div>`).join('')}
+    ${p.mancano.length?`<div class="warnbox">Senza partita in questi turni: ${p.mancano.map(esc).join(', ')}.</div>`:''}
+    ${passato?'<div class="warnbox">Il turno 1 risulta già iniziato: salvando, le formazioni si bloccano subito e scattano recupero e penalità per chi non l\'ha inserita.</div>':''}
+    ${turni.length?'<p class="sub">Salvando sostituisci i turni che ci sono adesso.</p>':''}
+    <div class="row"><button id="autoSalva" class="primary grow">Salva questi turni</button><button id="autoNo" class="ghost">Annulla</button></div>
+  </div>`;
+}
+function fotoCal(lista,g,alta){ // miniature per l'amministratore: si aprono e si possono eliminare
+  return lista.length?`<div class="row" style="gap:12px;margin-top:10px;align-items:flex-start">${lista.map(p=>`<div class="cal-foto"><img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:${alta}px;border-radius:8px;object-fit:cover"><button class="danger ${ui.delFoto===String(p.id)?'conferma':'ghost'}" data-delfoto="${esc(p.id)}" data-g="${g}">${ui.delFoto===String(p.id)?'Conferma':'Elimina'}</button></div>`).join('')}</div>`:'';
+}
 function viewCalendario(){
   const g=S.giornata;
   const en=calEntry(g);
@@ -1125,18 +1199,20 @@ function viewCalendario(){
   const now=Date.now();
   const nextN=(turni.length?Math.max(...turni.map(t=>t.n)):0)+1;
   const fmtDT=iso=>new Date(iso).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const gare=n=>{const m=matchupsOf(g)||{},s=new Set();Object.entries(m).forEach(([c,x])=>{if(x.turno===n)s.add(x.home?x.opp+'@'+c:c+'@'+x.opp)});return [...s]};
   const rowHtml=t=>{
     const lockedNow=!t.published&&now>=new Date(t.lockAt).getTime();
     const statusHtml=t.published?'<span class="tag-good">Voti pubblicati</span>'
       :lockedNow?'<span class="tag-bad">Bloccato — in attesa dei voti</span>'
-      :`<span class="det">Si blocca alle ${fmtDT(t.lockAt)}</span>`;
-    return `<div class="li" style="flex-wrap:wrap;gap:8px">
-      <div class="nm" style="min-width:76px"><b>Turno ${t.n}</b></div>
-      <input type="datetime-local" data-turnoat="${t.n}" value="${isoToRomeInput(t.lockAt)}" aria-label="Orario di blocco turno ${t.n} (ora italiana)" style="min-width:168px">
-      ${statusHtml}
-      <div class="row" style="gap:6px;margin-left:auto">
-        <button data-pubturno="${t.n}" class="${t.published?'ghost':''}" style="min-height:30px;padding:4px 10px" ${ui.salvoVoti?'disabled':''}>${ui.salvoVoti===t.n?'Salvo i voti…':t.published?'Annulla pubblicazione':'Pubblica voti'}</button>
-        <button data-delturno="${t.n}" class="danger ghost" style="min-height:30px;padding:4px 10px" aria-label="Elimina turno ${t.n}">Elimina</button>
+      :`<span class="det">Si blocca ${fmtTurno(t.lockAt)}</span>`;
+    const partite=gare(t.n);
+    return `<div class="turno">
+      <div class="turno-testa"><b>Turno ${t.n}</b>${statusHtml}</div>
+      <input type="datetime-local" data-turnoat="${t.n}" value="${isoToRomeInput(t.lockAt)}" aria-label="Orario di blocco turno ${t.n} (ora italiana)">
+      ${partite.length?`<div class="turno-gare">${partite.map(esc).join(' · ')}</div>`:''}
+      <div class="row">
+        <button data-pubturno="${t.n}" class="grow ${t.published?'ghost':''}" ${ui.salvoVoti?'disabled':''}>${ui.salvoVoti===t.n?'Salvo i voti…':t.published?'Annulla pubblicazione':'Pubblica voti'}</button>
+        <button data-delturno="${t.n}" class="danger ghost" aria-label="Elimina turno ${t.n}">Elimina</button>
       </div>
     </div>`;
   };
@@ -1144,25 +1220,27 @@ function viewCalendario(){
   return `
   <section class="card">
     <h2>Calendario · Giornata ${g}</h2>
-    <p class="sub">Appena carichi la foto, gli utenti possono inserire la formazione. Poi scrivi qui sotto l'orario della prima partita di ogni turno: da quell'ora le formazioni si bloccano fino alla pubblicazione dei voti. Gli orari non vengono letti dalla foto; per avversari e casa o trasferta mandala anche in chat.</p>
+    <p class="sub">Appena carichi la foto, gli utenti possono inserire la formazione. Turni e avversari si compilano qui sotto dal calendario NBA: da quando inizia un turno le formazioni si bloccano fino alla pubblicazione dei voti.</p>
     <div class="row" style="margin-top:8px"><label class="fbtn grow" for="calPhoto">${ui.calBusy?'Carico la foto…':'Carica foto del calendario'}</label><input id="calPhoto" type="file" accept="image/*" hidden ${ui.calBusy?'disabled':''}></div>
     ${ui.calMsg?`<div class="status">${esc(ui.calMsg)}</div>`:''}
-    ${photoHtml}
+    ${fotoCal(photos,g,90)}
+    ${photos.length===1&&ui.delFoto===String(photos[0].id)?'<div class="warnbox">È l\'unica foto: senza, le formazioni tornano chiuse per gli altri finché non ne carichi un\'altra.</div>':''}
   </section>
   <section class="card">
     <h2>Turni della giornata ${g}</h2>
-    ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: aggiungili qui sotto, altrimenti le formazioni non si bloccano.</p>'}
-    <div class="row" style="margin-top:10px;align-items:center;gap:8px;flex-wrap:wrap">
-      <input type="number" id="newTurnoN" value="${nextN}" min="1" style="width:76px" aria-label="Numero turno">
-      <input type="datetime-local" id="newTurnoAt" style="min-width:168px" aria-label="Orario di blocco (ora italiana)">
-      <button id="addTurno" class="grow">Aggiungi / aggiorna turno</button>
+    ${turni.length?`<div class="list">${turni.map(rowHtml).join('')}</div>`:'<p class="sub">Nessun turno impostato: compilali qui sotto, altrimenti le formazioni non si bloccano.</p>'}
+    ${autoHtml(turni)}
+    <div class="turno-nuovo">
+      <label class="det" for="newTurnoAt">A mano: data e ora della prima partita del turno ${nextN}</label>
+      <input type="datetime-local" id="newTurnoAt">
+      <button id="addTurno">Aggiungi turno ${nextN}</button>
     </div>
   </section>
   ${histGiornate.length?`<section class="card"><h2>Giornate precedenti</h2>${histGiornate.map(n=>{
       const t2=turniOf(n),e2=S.calendar[n]||{};
       return `<details class="hist"><summary>Giornata ${n} · ${t2.length} turni</summary>
         <div class="list">${t2.map(t=>`<div class="li"><div class="nm">Turno ${t.n}</div><div class="det">${fmtDT(t.lockAt)}${t.published?' · voti pubblicati':''}</div></div>`).join('')}</div>
-        ${(e2.photos||[]).length?`<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">${e2.photos.map(p=>`<img src="${esc(p.url)}" alt="Foto calendario turni" class="calimg" data-lightbox="${esc(p.url)}" style="height:70px;border-radius:8px;object-fit:cover">`).join('')}</div>`:''}
+        ${fotoCal(e2.photos||[],n,70)}
       </details>`;
     }).join('')}</section>`:''}`;
 }
@@ -2600,7 +2678,7 @@ function render(){
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
+function go(tab){ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -2638,7 +2716,22 @@ document.addEventListener('click',async e=>{
     if(!t.published)return pubblicaTurno(n);
     t.published=false;ui.calMsg='';save();render();toast(`Pubblicazione del turno ${n} annullata`);return}
   if(b.dataset.delturno!==undefined){
-    const n=+b.dataset.delturno,en=calEntry(S.giornata);en.turni=en.turni.filter(x=>x.n!==n);save();render();toast(`Turno ${n} eliminato`);return}
+    const n=+b.dataset.delturno,en=calEntry(S.giornata);en.turni=en.turni.filter(x=>x.n!==n);
+    if(en.matchups){Object.keys(en.matchups).forEach(k=>{if(en.matchups[k].turno===n)delete en.matchups[k]});if(!Object.keys(en.matchups).length)delete en.matchups}
+    save();render();toast(`Turno ${n} eliminato`);return}
+  if(b.dataset.delfoto!==undefined){
+    if(AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");return}
+    const id=b.dataset.delfoto;
+    if(ui.delFoto!==id){ui.delFoto=id;return render()} // primo tocco: chiede conferma
+    const en=calEntry(b.dataset.g);en.photos=(en.photos||[]).filter(p=>String(p.id)!==id);
+    ui.delFoto=null;ui.calMsg='';save();render();toast('Foto eliminata');
+    try{const assets=window.claude&&await claude.use('assets');if(assets&&assets.delete)await assets.delete(id)}catch(err){}
+    return}
+  if(b.id==='autoTurni'||b.id==='autoNo'||b.id==='autoSalva'){
+    if(AUTH.ready&&!AUTH.isOwner)return;
+    if(b.id==='autoTurni')return autoCarica();
+    if(b.id==='autoNo'){ui.auto=null;return render()}
+    return autoSalva()}
   if(b.dataset.pen!==undefined){return cambiaPenalita(b.dataset.pen,+b.dataset.d)}
   if(b.id==='penViste'){const q=penalitaNuove().map(v=>String(v.quando)).sort().pop();try{if(q)localStorage.setItem('fantanba-penalita-viste',q)}catch(e){}return render()}
   if(MUT_IDS.has(b.id)&&AUTH.ready&&!AUTH.isOwner){toast("Solo l'amministratore può modificare i dati");return}
@@ -2760,11 +2853,11 @@ document.addEventListener('click',async e=>{
       if(applied){ui.numPaste='';save()}
       render();toast(applied?'Numeri importati':'Nessun numero riconosciuto');return}
     case 'addTurno':{
-      const n=+($('#newTurnoN').value||0),at=parseLocalInput($('#newTurnoAt').value);
-      if(!n||!at){toast('Inserisci numero turno e orario');return}
-      const en=calEntry(S.giornata),existing=en.turni.find(x=>x.n===n);
-      if(existing)existing.lockAt=at.toISOString();else en.turni.push({n,lockAt:at.toISOString(),published:false});
-      save();render();toast(`Turno ${n} aggiornato`);return}
+      const at=parseLocalInput($('#newTurnoAt').value);
+      if(!at){toast('Scegli data e ora');return}
+      const en=calEntry(S.giornata),n=en.turni.reduce((m,x)=>Math.max(m,x.n),0)+1; // sempre un turno nuovo
+      en.turni.push({n,lockAt:at.toISOString(),published:false});
+      save();render();toast(`Turno ${n} aggiunto`);return}
   }
 });
 document.addEventListener('change',async e=>{
@@ -2844,7 +2937,7 @@ Rispondi SOLO con un JSON in questo formato esatto, senza altro testo: {"turni":
     else if(!triedSquadre)ui.calMsg+=' Non ho trovato informazioni su squadre e avversari in questa foto.';
     ui.calMsg+=' Controlla i dettagli qui sotto.';
   }catch(err){
-    ui.calMsg=err&&err.message==='upload'?'Foto non caricata, riprova.':"Foto caricata. Gli orari dei turni si aggiungono qui sotto; per gli avversari manda la stessa foto in chat.";
+    ui.calMsg=err&&err.message==='upload'?'Foto non caricata, riprova.':"Foto caricata. Ora compila i turni qui sotto.";
   }
   ui.calBusy=false;save();render();
 }
@@ -2881,6 +2974,7 @@ document.addEventListener('change',e=>{
     const f=faState(S),k=t.dataset.fapos,r=faBaseMap().get(k),base=r?FA_ROLES[r[2]]||'':'';
     if(t.value===base)delete f.roles[k];else f.roles[k]=t.value;
     save();render();return}
+  if(t.id==='autoInizio'){if(ui.auto&&ui.auto.giorni){ui.auto.inizio=t.value;render()}return}
   if(t.dataset.turnoat!==undefined){
     const n=+t.dataset.turnoat,at=parseLocalInput(t.value),en=calEntry(S.giornata),turno=en.turni.find(x=>x.n===n);
     if(turno&&at){turno.lockAt=at.toISOString();save();render();toast(`Orario del turno ${n} aggiornato`)}
