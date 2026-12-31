@@ -1636,11 +1636,11 @@ function coachIcon(teamAbbr){
 /* ---------- condizione fisica: croce rossa (out, doubtful), gialla (questionable, GTD), verde (probable) ----------
    Si parte dall'injury report; se per un giocatore c'è una notizia più recente vale quella
    («gioca» toglie la croce). Le notizie arrivano ogni minuto, e almeno ogni minuto si ricalcola */
-const CR_ORE={R:36,Y:36,G:36},CR_FINESTRA=48; // per quante ore vale l'ultima notizia
+const CR_ORE={R:36,Y:36,G:36},CR_FINESTRA=72; // per quante ore vale l'ultima notizia, se non nomina una partita
 // «gioca» vale 20 ore se il report dice «in dubbio» (la partita dopo può esserlo di nuovo), 36 negli altri casi;
 // «non è più nell'injury report» vale tutta la finestra
 const CR_COL={R:'#e5383b',Y:'#f2b200',G:'#1fa947'};
-const CR_R={c:'R',et:'Out'},CR_D={c:'R',et:'Doubtful'},CR_Y={c:'Y',et:'Questionable / GTD'},CR_G={c:'G',et:'Probable'},CR_P={c:'P',et:'Gioca'},CR_FUORI={c:'P',et:'Gioca',ore:48},CR_FORSE={c:'Y',et:'Questionable / GTD',debole:true};
+const CR_R={c:'R',et:'Out'},CR_D={c:'R',et:'Doubtful'},CR_Y={c:'Y',et:'Questionable / GTD'},CR_G={c:'G',et:'Probable'},CR_P={c:'P',et:'Gioca'},CR_FUORI={c:'P',et:'Gioca',ore:48},CR_USCITO={c:'Y',et:'Questionable / GTD',uscito:true},CR_FORSE={c:'Y',et:'Questionable / GTD',debole:true};
 const CR_QUANDO='(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|today|tomorrow|vs\\.?|versus|against)';
 // cosa dice un titolo (in inglese) sulla presenza del giocatore; null se non ne parla
 function crTitolo(titolo){
@@ -1653,7 +1653,7 @@ function crTitolo(titolo){
   const ha=re=>re.test(s);
   if(ha(/\b(?:won't|will not) return (?:this season|until|before|in \d)/))return CR_R;
   // esce dalla partita in corso: per la prossima è in dubbio
-  if(ha(/\b(?:won't|will not|not expected to|unlikely to) return\b|\bquestionable to return\b|\b(?:rest|remainder) of (?:the |\w+'s )?(?:game|contest|matchup|first half|night)\b|\b(?:leaves|leaving|exits|exited|departs|departed)\b[^.]*\b(?:game|contest|win|loss|early|injury)\b|\bleft (?:the |\w+'s )?(?:game|contest|win|loss)\b|\bleft early\b/))return CR_Y;
+  if(ha(/\b(?:won't|will not|not expected to|unlikely to) return\b|\bquestionable to return\b|\b(?:rest|remainder) of (?:the |\w+'s )?(?:game|contest|matchup|first half|night)\b|\b(?:leaves|leaving|exits|exited|departs|departed)\b[^.]*\b(?:game|contest|win|loss|early|injury)\b|\bleft (?:the |\w+'s )?(?:game|contest|win|loss)\b|\bleft early\b/))return CR_USCITO;
   if(ha(/\b(?:out of the starting (?:lineup|five)|coming off the bench|come off the bench)\b/))return CR_P;
   if(ha(/\boff the injury report\b|\bremoved from the injury report\b|\bnot (?:listed )?on the (?:\w+ )?injury report\b|\bno injury designation\b/))return CR_FUORI;
   if(ha(/\bdoubtful\b/))return CR_D;
@@ -1692,6 +1692,18 @@ function crGiornoReport(testo,letto){
   if(d>r.getTime()+2*864e5)d=Date.UTC(r.getUTCFullYear()-1,mese,+m[2]);
   return new Date(d).toISOString().slice(0,10);
 }
+// «is out for Wednesday's game»: la notizia vale fino alla fine di quella partita (0 se non ne nomina una)
+function crFineGara(titolo,t){
+  const m=/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight)(?:['’]s)? (?:game|matchup|contest)\b|\b(tonight)\b/i.exec(titolo);
+  if(!m)return 0;
+  const parola=(m[1]||m[2]).toLowerCase();
+  let g=Date.parse(crGiornoUSA(t));
+  if(parola!=='tonight'){
+    let d=('sunday monday tuesday wednesday thursday friday saturday'.split(' ').indexOf(parola)-new Date(g).getUTCDay()+7)%7;
+    g+=(d===6?-1:d)*864e5;
+  }
+  return g+864e5+8*36e5; // la mattina dopo: a quell'ora le partite sono finite
+}
 // le parole di un nome o di un titolo, senza accenti né segni: «De’Aaron Fox» → deaaron, fox
 const crParole=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/đ/g,'d').replace(/ł/g,'l').replace(/ø/g,'o').replace(/['’.]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
 const crSenzaSuffisso=n=>String(n).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,'');
@@ -1721,13 +1733,17 @@ function crStati(report,notizie,nomi,ora){
   const ultima=new Map();
   notizie.forEach(x=>{
     const t=Date.parse(x.t),ore=(ora-t)/36e5;if(!t||x.tipo==='Recap'||ore>CR_FINESTRA)return;
-    crDaNotizia(x,indice).forEach(([k,s])=>{const p=ultima.get(k);if(!p||t>p.t||(t===p.t&&p.debole))ultima.set(k,{...s,t})});
+    const fine=crFineGara(x.h,t);
+    crDaNotizia(x,indice).forEach(([k,s])=>{const p=ultima.get(k);if(!p||t>p.t||(t===p.t&&p.debole))ultima.set(k,{...s,t,fine:s.uscito?0:fine})});
   });
   const stati=new Map();
   new Set([...rep.keys(),...ultima.keys()]).forEach(k=>{
     const r=rep.get(k)||null;let n=ultima.get(k)||null;
     const ore=n&&(n.c==='P'?n.ore||(r&&r.c==='Y'?20:36):CR_ORE[n.c]);
-    if(n&&(ora-n.t)/36e5>ore)n=null; // notizia scaduta: resta il report
+    // chi era «out» per una partita già finita non lo è per forza per la prossima: torna il report.
+    // Fa eccezione «gioca» contro un report che lo dà ancora fuori da prima: è il report a essere indietro
+    const conGara=n&&n.fine&&!(n.c==='P'&&(n.ore||(r&&r.c==='R')));
+    if(n&&(conGara?ora>n.fine:(ora-n.t)/36e5>ore))n=null; // notizia scaduta: resta il report
     let s=r;
     if(n&&n.debole)s=r||n; // «day-to-day», «could return»: valgono solo se il report non dice altro
     else if(n&&!(r&&r.giorno&&r.giorno>crGiornoUSA(n.t)))s=n.c==='P'?null:n; // il report aggiornato dopo vince
@@ -1739,7 +1755,7 @@ function crStati(report,notizie,nomi,ora){
 const SALUTE=window.FANTA&&window.FANTA.salute; // le notizie salvate nel database
 let INF=(typeof INJ_LIVE==='object'&&INJ_LIVE)||null; // l'ultimo injury report del server
 let SEGNALI=new Map(),crFirma='';
-const crNotizie=new Map(); // id -> notizia delle ultime 48 ore
+const crNotizie=new Map(); // id -> notizia degli ultimi tre giorni
 function crSvg(s){
   return`<span class="croce c-${s.c}" role="img" aria-label="${s.et}" title="${s.et}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7.7" fill="#fff"/><path d="M6.1 2.5h3.8v3.6h3.6v3.8H9.9v3.6H6.1V9.9H2.5V6.1h3.6z" fill="${CR_COL[s.c]}" stroke="rgba(0,0,0,.3)" stroke-width=".5"/></svg></span>`;
 }
@@ -1771,7 +1787,7 @@ function crCalcola(){
   aggiornaScelta();
 }
 let crLetto=0,crInCorso=false;
-async function crLeggi(){ // le notizie nuove (la prima volta: tutte quelle delle ultime 48 ore), poi i conti
+async function crLeggi(){ // le notizie nuove (la prima volta: tutte quelle degli ultimi tre giorni), poi i conti
   if(SALUTE&&!crInCorso){
     crInCorso=true;
     try{
