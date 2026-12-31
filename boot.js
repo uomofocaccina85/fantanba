@@ -289,7 +289,7 @@ async function chiama(funzione,argomenti){const{data,error}=await sb.rpc(funzion
 const SCAMBI={
   async elenco(){const{data,error}=await sb.from('scambi').select('*').order('id',{ascending:false}).limit(60);if(error)throw error;return data},
   proponi:(a,offre,chiede,crediti)=>chiama('proponi_scambio',{p_a:a,p_offre:offre,p_chiede:chiede,p_crediti:crediti||0}),
-  async rispondi(id,accetta){const esito=await chiama('rispondi_scambio',{p_id:id,p_accetta:accetta});await aggiorna();return esito}, // rose subito aggiornate
+  async rispondi(id,accetta,crediti){const esito=await chiama('rispondi_scambio',{p_id:id,p_accetta:accetta,p_crediti:crediti||0});await aggiorna();return esito}, // rose subito aggiornate
   ritira:id=>chiama('ritira_scambio',{p_id:id}),
   visto:id=>chiama('visto_scambio',{p_id:id}),
   ascolta(cambiate){sb.channel('scambi').on('postgres_changes',{event:'*',schema:'public',table:'scambi'},()=>cambiate()).subscribe(stato=>{if(stato==='SUBSCRIBED')cambiate()})},

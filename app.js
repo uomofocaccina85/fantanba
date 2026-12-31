@@ -2417,7 +2417,8 @@ function scInvia(){
   return scFai(()=>SCAMBI.proponi(a,offre.map(p=>p.n),chiede.map(p=>p.n),crediti),()=>{ui.scOffre=[];ui.scChiede=[];ui.scCrediti='';ui.scVerso='do';ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
 }
 function scRispondi(id,si){
-  return scFai(()=>SCAMBI.rispondi(id,si),esito=>{ui.scConferma=null;toast({accettata:'Scambio eseguito',rifiutata:'Proposta rifiutata',ritirata:'La proposta era stata ritirata',annullata:'Proposta non più valida: rose o crediti sono cambiati'}[esito]||'Fatto')});
+  const x=(PROP||[]).find(y=>y.id===id); // insieme alla risposta vanno i crediti che si sono visti sullo schermo
+  return scFai(()=>SCAMBI.rispondi(id,si,x?x.crediti||0:0),esito=>{ui.scConferma=null;toast({accettata:'Scambio eseguito',rifiutata:'Proposta rifiutata',ritirata:'La proposta era stata ritirata',annullata:'Proposta non più valida: rose o crediti sono cambiati'}[esito]||'Fatto')});
 }
 function scRitira(id){return scFai(()=>SCAMBI.ritira(id),esito=>toast(esito==='ritirata'?'Proposta ritirata':'Ormai non si può ritirare: '+String(SC_ESITO[esito]||esito).toLowerCase()))}
 async function scVisto(id){
