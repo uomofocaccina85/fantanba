@@ -2237,12 +2237,21 @@ function inLineup(team,name){
 function viewScambi(){
   const names=S.teams.map(x=>x.name);
   let{teamA:ta,teamB:tb}=ui.trade;
-  const rowsFor=(ti,side)=>{
-    const list=S.rose[S.teams[ti].name]||[];
+  // stessa impostazione della scheda Rose: per ruolo e cognome, con maglia, squadra NBA e prezzo.
+  // data-tsel porta la posizione del giocatore nella rosa salvata, non quella nell'elenco a video
+  const rosaDi=(ti,side)=>{
+    const nome=names[ti],list=S.rose[nome]||[],cred=S.credits[nome];
     const sel=side==='A'?ui.trade.selA:ui.trade.selB;
-    if(!list.length)return '<p class="sub">Rosa vuota.</p>';
-    return `<div class="list">`+list.map((p,ix)=>`<label class="tradeRow"><input type="checkbox" data-tsel="${side}:${ix}" ${sel.has(ix)?'checked':''}>
-      <span class="nm">${esc(p.n)}</span><span class="det">${esc((p.t||'').trim())||'—'}</span><span class="pts num" style="font-size:14px">${p.p??''}</span></label>`).join('')+`</div>`;
+    const spent=list.reduce((a,x)=>a+(Number(x.p)||0),0);
+    const body=SECS.concat([['','Altri']]).map(([k,l])=>{
+      const rows=list.map((x,ix)=>[x,ix]).filter(([x])=>k?x.s===k:!SECS.some(([s])=>s===x.s)).sort((a,b)=>byName(a[0],b[0]));
+      return rows.length?`<div class="grp eyebrow">${l}</div>`+rows.map(([x,ix])=>`<label class="slot tradeRow"><input type="checkbox" data-tsel="${side}:${ix}" ${sel.has(ix)?'checked':''}>
+        <div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}</div></div>
+        <div class="pts num" style="font-size:16px">${x.p??''}</div></label>`).join(''):'';
+    }).join('');
+    return `<section class="card"><h2>${esc(nome)} cede</h2>
+      <p class="sub" style="margin-top:6px">${list.length} in rosa · ${spent} crediti spesi${cred!=null?` · ${cred} residui`:''}</p>
+      ${body||'<p class="sub">Rosa vuota.</p>'}</section>`;
   };
   const warn=ui.trade.warn||[];
   return `<section class="card">
@@ -2252,11 +2261,11 @@ function viewScambi(){
       <select id="teamA" aria-label="Prima squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===ta?'selected':''} ${i===tb?'disabled':''}>${esc(n)}</option>`).join('')}</select>
       <select id="teamB" aria-label="Seconda squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===tb?'selected':''} ${i===ta?'disabled':''}>${esc(n)}</option>`).join('')}</select>
     </div>
-    <div class="grp eyebrow">${esc(names[ta])} cede</div>
-    ${rowsFor(ta,'A')}
-    <div class="grp eyebrow">${esc(names[tb])} cede</div>
-    ${rowsFor(tb,'B')}
-    <div class="row" style="margin-top:12px"><button class="primary grow" id="doTrade" ${(ui.trade.selA.size||ui.trade.selB.size)?'':'disabled'}>Esegui scambio</button></div>
+  </section>
+  ${rosaDi(ta,'A')}
+  ${rosaDi(tb,'B')}
+  <section class="card">
+    <div class="row"><button class="primary grow" id="doTrade" ${(ui.trade.selA.size||ui.trade.selB.size)?'':'disabled'}>Esegui scambio</button></div>
     ${warn.length?`<div class="warnbox">Attenzione, erano in formazione e vanno sostituiti nella scheda Formazioni: ${esc(warn.join(', '))}.</div>`:''}
     ${S.lastTrade?`<div style="margin-top:10px"><button id="undoTrade" class="ghost">Annulla ultimo scambio</button></div>`:''}
   </section>`;
