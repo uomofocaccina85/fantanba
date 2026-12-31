@@ -135,15 +135,23 @@ function fixTeamCodes(){ // sigla vecchia WHW -> WAS anche nei dati già salvati
 function matchupOf(teamCode){
   const m=matchupsOf(S.giornata);
   const k=(teamCode||'').trim().toUpperCase();
-  return (m&&k&&m[k])||null;
+  return (m&&k&&(m[k]||m[nbaCode(k)]))||null;
+}
+// Squadra a riposo: non ha partite nel calendario della giornata. Si dice solo se il calendario è
+// completo (ogni turno ha le sue partite): con un turno ancora da inserire non lo si può sapere.
+function aRiposo(teamCode){
+  const m=matchupsOf(S.giornata),k=nbaCode(teamCode);
+  if(!m||!k||k==='-'||m[k])return false;
+  return turniOf(S.giornata).every(t=>Object.values(m).some(x=>x.turno===t.n));
 }
 function matchupText(teamCode){ // solo testo semplice, per le <option> delle select (niente HTML)
   const m=matchupOf(teamCode);
-  return m?` · T${m.turno} ${m.home?'casa':'trasferta'} ${m.opp}`:'';
+  return m?` · T${m.turno} ${m.home?'casa':'trasferta'} ${m.opp}`:aRiposo(teamCode)?' · squadra a riposo':'';
 }
 function matchupHtml(teamCode){ // badge colorato, per le card dei giocatori
   const m=matchupOf(teamCode);
-  return m?`<div class="det">T${m.turno} ${m.home?'🏠':'✈️'} ${teamBadge(m.opp)}</div>`:'';
+  return m?`<div class="det">T${m.turno} ${m.home?'🏠':'✈️'} ${teamBadge(m.opp)}</div>`
+    :aRiposo(teamCode)?'<div class="det">💤 Squadra a riposo</div>':'';
 }
 function ensureRosterFreeze(){
   // Dal momento in cui inizia il turno 1 di una giornata, la rosa schierabile (titolari + sesto
@@ -1062,7 +1070,7 @@ function viewGiornata(){
   const res=dayResults().sort((a,b)=>b.total-a.total);
   const n=nPlayers();
   const miss=[];
-  S.teams.forEach(t=>{[...t.starters,...t.bench].forEach(nm=>{if(nm&&calcPlayer(nm).status==='missing')miss.push(nm+' ('+t.name+')')})});
+  S.teams.forEach(t=>{[...t.starters,...t.bench].forEach(nm=>{if(nm&&calcPlayer(nm).status==='missing'&&!aRiposo(squadraDi(nm)))miss.push(nm+' ('+t.name+')')})});
   const status=n.a?`${n.played} giocatori con minuti, ${n.d} non scesi in campo.`:'Nessun boxscore caricato.';
   return `
   <section class="card">
@@ -1261,7 +1269,7 @@ function detailLine(r){
   if(r.kind==='coach')return '';
   if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
   if(c.attesa)return '<span class="det">Non ancora entrato</span>';
-  if(c.status==='missing')return '<span class="tag-bad">Non trovato nel boxscore</span>';
+  if(c.status==='missing')return aRiposo(squadraDi(r.name))?'':'<span class="tag-bad">Non trovato nel boxscore</span>';
   const p=c.p;
   let s=`${p.pts} pt · ${p.reb} rb · ${p.ast} as · ${p.stl} st · ${p.blk} bl · ${p.tov} pp · ${p.pf} f`;
   if(c.foul)s+=' · <span class="tag-bad">6 falli −5</span>';
@@ -1414,7 +1422,7 @@ function elencoScelta(s){
   const voci=[...s.options].filter(o=>o.value).map(o=>({n:o.value,p:rosa.find(x=>norm(x.n)===norm(o.value))||{},scelto:o.value===s.value}));
   const riga=v=>{
     const p=v.p,m=matchupOf(p.t),posto=dove(v.n);
-    const gara=m?`T${m.turno} ${m.home?'🏠':'✈️'} ${m.opp}`:partite&&p.t?'nessuna partita':'';
+    const gara=m?`T${m.turno} ${m.home?'🏠':'✈️'} ${m.opp}`:aRiposo(p.t)?'squadra a riposo':partite&&p.t?'nessuna partita':'';
     return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):conCroce(jerseyIcon(p.t,p.num),v.n)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
   };
   return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
