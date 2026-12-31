@@ -1380,11 +1380,87 @@ function viewSquadre(){
     ${recBanner}
     ${turnoBanner}
     ${noMatchupHint}
-    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nelle tendine trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano. Conta come già giocato anche chi non è sceso in campo, se la partita della sua squadra è passata.</p>':''}
+    ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nell\'elenco trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano. Conta come già giocato anche chi non è sceso in campo, se la partita della sua squadra è passata.</p>':''}
     ${body}
     <div class="tot"><span class="eyebrow">Totale parziale${lvEtichetta(ct)}</span><span class="num">${fmt(ct.total)}</span></div>
   </section>`;
 }
+
+/* ---------- scelta del giocatore: elenco diviso per ruolo, per cognome, con le maglie ----------
+   Le tendine di viewSquadre restano (nascoste) e fanno da fonte: dicono chi si può scegliere e
+   applicano la scelta con le regole di sempre. Qui cambia solo come si sceglie */
+const SG_RUOLI=[['CENTRI','Centri'],['ALI','Ali'],['GUARDIE','Guardie'],['COACH','Allenatori']];
+const SG={slot:'',html:'',indietro:0};
+const tendina=slot=>document.querySelector(`#view select[data-slot="${slot}"]`);
+const titoloPosto=slot=>{const[f,i]=slot.split(':');return f==='starters'?POS[+i].label:f==='bench'?'Panchina':'Allenatore'};
+function preparaScelte(){
+  document.querySelectorAll('#view select[data-slot]').forEach(s=>{
+    s.classList.add('sel-nascosta');s.tabIndex=-1;s.setAttribute('aria-hidden','true');
+    const b=document.createElement('button');
+    b.type='button';b.className='cambia';b.dataset.apriScelta=s.dataset.slot;b.disabled=s.disabled;
+    b.textContent=s.value?'⇄ Cambia':'+ Scegli';
+    b.setAttribute('aria-label',(s.value?'Cambia ':'Scegli ')+titoloPosto(s.dataset.slot).toLowerCase()+(s.value?': '+s.value:''));
+    s.after(b);
+  });
+  aggiornaScelta();
+}
+function elencoScelta(s){
+  const sq=S.teams[ui.team],rosa=S.rose[sq.name]||[],partite=matchupsOf(S.giornata);
+  const dove=nome=>{ // dove si trova ora in formazione: scegliendolo i due si scambiano
+    const k=norm(nome),i=sq.starters.findIndex(n=>norm(n)===k);
+    if(i>=0)return i===5?'Sesto uomo':i===(sq.captain??0)?'Capitano':'Quintetto';
+    return sq.bench.some(n=>norm(n)===k)?'Panchina':'';
+  };
+  const voci=[...s.options].filter(o=>o.value).map(o=>({n:o.value,p:rosa.find(x=>norm(x.n)===norm(o.value))||{},scelto:o.value===s.value}));
+  const riga=v=>{
+    const p=v.p,m=matchupOf(p.t),posto=dove(v.n);
+    const gara=m?`T${m.turno} ${m.home?'🏠':'✈️'} ${m.opp}`:partite&&p.t?'nessuna partita':'';
+    return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
+  };
+  return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
+    const lista=voci.filter(v=>ruolo?v.p.s===ruolo:!SG_RUOLI.some(([r])=>r===v.p.s)).sort((a,b)=>byName(a.n,b.n)); // per cognome
+    return lista.length?`<div class="sg-ruolo">${titolo}</div>${lista.map(riga).join('')}`:'';
+  }).join('');
+}
+function apriScelta(slot){
+  const s=tendina(slot);if(!s||s.disabled)return;
+  SG.slot=slot;SG.html='';
+  $('#sceltaTitolo').textContent=titoloPosto(slot);
+  $('#sceltaSotto').textContent=s.value?'Al posto di '+s.value:'Posto libero';
+  $('#scelta').hidden=false;document.body.style.overflow='hidden';
+  if(!(history.state&&history.state.fantaScelta))history.pushState({fantaScelta:1},''); // il tasto indietro chiude l'elenco
+  aggiornaScelta();
+  $('#sceltaCorpo').scrollTop=0;
+  $('#sceltaChiudi').focus({preventScroll:true});
+}
+// se la pagina si ridisegna con l'elenco aperto (voti, formazioni, blocco del turno) l'elenco la segue
+function aggiornaScelta(){
+  if($('#scelta').hidden)return;
+  const s=tendina(SG.slot);
+  if(!s||s.disabled){chiudiScelta();toast('La formazione ora è bloccata');return}
+  const html=elencoScelta(s);
+  if(html===SG.html)return;
+  const c=$('#sceltaCorpo'),y=c.scrollTop;c.innerHTML=html;c.scrollTop=y;SG.html=html;
+}
+function chiudiScelta(daIndietro){
+  if($('#scelta').hidden)return;
+  $('#scelta').hidden=true;$('#sceltaCorpo').replaceChildren();
+  document.body.style.overflow='';
+  if(!daIndietro&&history.state&&history.state.fantaScelta){SG.indietro++;history.back()}
+}
+function scegliGiocatore(nome){
+  const s=tendina(SG.slot);
+  chiudiScelta();
+  if(!s||s.disabled||!AUTH.isOwner&&lineupsLockedForUsers()){toast('La formazione ora è bloccata');return render()}
+  if(s.value===nome)return;
+  if(![...s.options].some(o=>o.value===nome)){toast('Questo spostamento non è più possibile');return render()}
+  s.value=nome;
+  s.dispatchEvent(new Event('change',{bubbles:true})); // lo applica il gestore delle tendine
+}
+window.addEventListener('popstate',e=>{
+  if(SG.indietro>0){SG.indietro--;if(!$('#scelta').hidden)history.pushState({fantaScelta:1},'');return}
+  if(!(e.state&&e.state.fantaScelta))chiudiScelta(true);
+});
 
 /* ---------- penalità: il +1 lo aggiunge il database a chi non mette la formazione prima del turno 1 ---------- */
 let PEN=null,penCoda=Promise.resolve(); // {tot:{SQUADRA:n}, registro:[{g,squadra,recuperata,quando}]}
@@ -1432,7 +1508,7 @@ function toccoCampana(){
 }
 function vaiDaAvviso(v){
   v=String(v||'');
-  chiudiScheda(true);
+  chiudiScheda(true);chiudiScelta(true);
   if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
     const s=v.slice(5),i=s.indexOf(' ');
     ui.newsVista='preferiti';ui.prefChi='';go('news');
@@ -2271,7 +2347,7 @@ function chiudiNotizia(daIndietro){
   if(!daIndietro&&history.state&&history.state.fantaNews)history.back();
 }
 window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaNews))chiudiNotizia(true)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){chiudiNotizia();chiudiScheda()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){chiudiNotizia();chiudiScheda();chiudiScelta()}});
 /* ---------- Partite: le partite NBA di ogni notte, lette da ESPN attraverso il server ---------- */
 const PG_DA='20261001',PG_A='20270630';
 const PG={giorno:'',base:'',dati:new Map(),box:new Map(),aperta:'',timer:null,seq:0,errore:false,centra:true,scroll:0,scorri:{}};
@@ -2795,6 +2871,7 @@ function render(){
   $('#view').innerHTML=avvisoNotifiche()+avvisoPenalita()+v;
   disegnaCampana();
   applyReadOnlyUI();
+  preparaScelte();
   renderRole();
   if(ui.tab==='partite')pgDopoDisegno();
   window.scrollTo(0,y);
@@ -2822,6 +2899,9 @@ document.addEventListener('click',async e=>{
   if(b.dataset.lightbox!==undefined){
     $('#lightboxImg').src=b.dataset.lightbox;$('#lightbox').hidden=false;return;
   }
+  if(b.dataset.apriScelta!==undefined)return apriScelta(b.dataset.apriScelta);
+  if(b.dataset.scegli!==undefined)return scegliGiocatore(b.dataset.scegli);
+  if(b.id==='sceltaChiudi'||b.id==='sceltaVelo')return chiudiScelta();
   if(b.dataset.tab){if(b.dataset.tab==='partite'&&ui.tab==='partite')PG.giorno='';return go(b.dataset.tab)} // ritoccando «Partite» si torna a stanotte
   if(b.dataset.giorno!==undefined)return pgScegli(b.dataset.giorno);
   if(b.dataset.gara!==undefined)return pgApri(b.dataset.gara);
