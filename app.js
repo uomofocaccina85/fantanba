@@ -1731,6 +1731,7 @@ const crParole=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(
 const crSenzaSuffisso=n=>String(n).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,'');
 // di chi parla una notizia e cosa dice di ciascuno. Con più giocatori e frasi diverse, vale la sua
 function crDaNotizia(x,indice){
+  if(x.f==='rw')return[]; // di RotoWire si mostrano solo titolo, ora e collegamento: le croci non ne dipendono
   const titolo=String(x.h||''),parole=crParole(titolo),citati=new Map();
   parole.forEach((w,i)=>(indice.get(w)||[]).forEach(g=>{if(g.parole.every((p,j)=>parole[i+j]===p))citati.set(g.k,g.parole[g.parole.length-1])}));
   (x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[])).forEach(n=>{const k=faKey(n),p=crParole(crSenzaSuffisso(n));if(p.length&&!citati.has(k))citati.set(k,p[p.length-1])});
@@ -2302,7 +2303,7 @@ function viewInfortuni(){
     ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
   </section>`;
 }
-/* ---------- news NBA: il database legge NBC Sports (ogni minuto) e theScore (ogni dieci) e scrive league/news ---------- */
+/* ---------- news NBA: il server legge NBC Sports, theScore e RotoWire ogni minuto e scrive league/news ---------- */
 let NEWS=null,newsAltro='';
 const NEWS_TIPI={Injury:'Infortunio',Transaction:'Mercato'};
 function quandoNews(iso){
@@ -2370,8 +2371,10 @@ function prefAvviso(){
   }[NOTIF];
   return testo?`<div class="warnbox" style="margin:0 0 10px">${testo}</div>`:'';
 }
-// NBC ha un giocatore per notizia; un titolo di theScore può citarne più d'uno, o nessuno
-const giocatoriDi=x=>x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[]);
+// f dice la fonte: 'ts' theScore, 'rw' RotoWire, niente per NBC. NBC ha un giocatore per notizia;
+// un titolo delle altre può citarne più d'uno, o nessuno
+const giocatoriDi=x=>x.f?(x.pp||[]):(x.p?[x.p]:[]);
+const fonteNews=x=>x.f==='ts'?'theScore':x.f==='rw'?'RotoWire':'NBC';
 function newsTable(){
   const tutte=(NEWS&&NEWS.items)||[];
   if(!tutte.length)return'<p class="sub">Le notizie non sono ancora arrivate.</p>';
@@ -2383,14 +2386,14 @@ function newsTable(){
   const rows=tutte
     .filter(x=>!q||[x.sq,x.h,...giocatoriDi(x).flatMap(n=>[n,fanta(n)])].some(v=>norm(v||'').includes(q)))
     .map(x=>{
-      const daScore=x.f==='ts';
-      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo,daScore?'theScore':'NBC'].filter(Boolean).join(' · '))}</span>`;
-      const testo=sitoNews(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`:esc(x.h)+sotto;
+      const sotto=`<span class="det">${esc([quandoNews(x.t),NEWS_TIPI[x.tipo]||x.tipo,fonteNews(x)].filter(Boolean).join(' · '))}</span>`;
+      const testo=sitoNews(x.u)?`<button class="nlink" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}"><span class="ntit">${esc(x.h)}</span>${sotto}</button>`
+        :linkFuori(x.u)?`<a class="nlink" href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><span class="ntit">${esc(x.h)}</span>${sotto}</a>`:esc(x.h)+sotto;
       // la sigla della squadra NBA sta col primo giocatore, ogni giocatore ha la sua squadra del fanta
       const nomi=giocatoriDi(x);
       const chi=(nomi.length?nomi:['']).map((n,j)=>{
         const f=fanta(n),mio=f&&di.get(faKey(n))===MY_TEAM;
-        return`<div class="nnome constella"><span>${esc(n||(daScore?'NBA':'—'))}</span>${stella(n)}</div><div class="nsq">${!j&&x.sq?teamBadge(teamAliasNorm(x.sq)):''}${f?`<span class="fchip${mio?' mio':''}">${esc(f)}</span>`:''}</div>`;
+        return`<div class="nnome constella"><span>${esc(n||(x.f?'NBA':'—'))}</span>${stella(n)}</div><div class="nsq">${!j&&x.sq?teamBadge(teamAliasNorm(x.sq)):''}${f?`<span class="fchip${mio?' mio':''}">${esc(f)}</span>`:''}</div>`;
       }).join('');
       return `<tr><td>${chi}</td><td>${testo}</td></tr>`;
     });
@@ -2448,10 +2451,11 @@ function listaNotizie(){
       const i=di.get(faKey(n));
       return`<span class="ncchi">${esc(n)}${i!=null?` <span class="fchip${i===MY_TEAM?' mio':''}">${esc(S.teams[i].name)}</span>`:''}</span>`;
     }).join('');
-    const quando=[quandoFa(x.t),x.f==='ts'?'theScore':'NBC Sports',NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · ');
+    const quando=[quandoFa(x.t),x.f?fonteNews(x):'NBC Sports',NEWS_TIPI[x.tipo]||x.tipo].filter(Boolean).join(' · ');
     const dentro=`<span class="nctit">${esc(x.h)}</span><span class="ncsotto">${x.sq?teamBadge(teamAliasNorm(x.sq)):''}${chi}</span><span class="ncquando">${esc(quando)}</span>`;
     const id=esc(idNotizia(x));
-    return sitoNews(x.u)?`<button class="ncarta" data-nid="${id}" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}">${dentro}</button>`:`<div class="ncarta" data-nid="${id}">${dentro}</div>`;
+    return sitoNews(x.u)?`<button class="ncarta" data-nid="${id}" data-news="${esc(x.u)}" data-chi="${esc(x.p||'News NBA')}">${dentro}</button>`
+      :linkFuori(x.u)?`<a class="ncarta" data-nid="${id}" href="${esc(x.u)}" target="_blank" rel="noopener noreferrer">${dentro}</a>`:`<div class="ncarta" data-nid="${id}">${dentro}</div>`;
   }).join('');
   const chiSolo=ui.prefChi&&PREF.get(ui.prefChi);
   const letto=ARCH.chiave===chiaveArchivio(); // lo stato dell'archivio vale solo per la scelta attuale
@@ -2523,6 +2527,8 @@ document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='nscroll')cont
    cookie, tracciamento o pubblicità. La cornice non può aprire finestre né portare via l'app */
 const NBC_URL=/^https:\/\/www\.nbcsports\.com\//,SCORE_URL=/^https:\/\/www\.thescore\.com\//;
 const sitoNews=u=>NBC_URL.test(u)?'NBC':SCORE_URL.test(u)?'theScore':'';
+// RotoWire non si apre nel lettore: le sue notizie sono un titolo con il collegamento al loro sito
+const linkFuori=u=>/^https:\/\/www\.rotowire\.com\//.test(u);
 function apriNotizia(u,chi){
   const sito=sitoNews(u);if(!sito)return;
   const attesa=document.createElement('p');attesa.textContent='Carico la notizia…';
