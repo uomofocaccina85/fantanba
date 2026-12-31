@@ -47,7 +47,7 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',scVista:'proposte',scA:null,scOffre:[],scChiede:[],scConferma:null,injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',scVista:'proposte',scA:null,scOffre:[],scChiede:[],scCrediti:'',scVerso:'do',scConferma:null,injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 /* ---------- aggiornando la pagina si resta dov'era ---------- */
@@ -1517,8 +1517,8 @@ function aggiornaScelta(){
   if($('#scelta').hidden)return;
   if(SG.multi){
     if(ui.tab!=='scambi'||miaSquadra()==null||!S.teams[ui.scA])return chiudiScelta();
-    const n=ui[SG.multi].length;
-    $('#sceltaSotto').textContent=n?n+(n===1?' giocatore scelto':' giocatori scelti'):'Tocca i giocatori';
+    const n=ui[SG.multi].length,quelli=scScelti(SG.multi==='scOffre'?'scChiede':'scOffre');
+    $('#sceltaSotto').textContent=quelli.length?scPareggio(quelli,scScelti(SG.multi)):n?n+(n===1?' giocatore scelto':' giocatori scelti'):'Tocca i giocatori';
     const html=elencoScambio();if(html===SG.html)return;
     const c=$('#sceltaCorpo'),y=c.scrollTop;c.innerHTML=html;c.scrollTop=y;SG.html=html;
     return;
@@ -2325,40 +2325,70 @@ function avvisoScambi(){
     +risposteNuove().map(x=>`<div class="warnbox sc-avviso"><b>${esc(x.a_nome)} ha ${x.stato==='accettata'?'accettato':'rifiutato'} la tua proposta</b><button data-sc-visto="${x.id}">Ok</button></div>`).join('');
 }
 const SC_RUOLO={COACH:'Allenatore',CENTRI:'Centro',ALI:'Ala',GUARDIE:'Guardia'};
-const SC_ESITO={accettata:'Accettata',rifiutata:'Rifiutata',ritirata:'Ritirata',annullata:'Annullata: un giocatore ha cambiato rosa'};
+const SC_ESITO={accettata:'Accettata',rifiutata:'Rifiutata',ritirata:'Ritirata',annullata:'Annullata: rose o crediti sono cambiati'};
+// uno scambio vale solo a parità di ruolo (la stessa regola del database, private.ruoli_pari)
+const SC_PL={COACH:['allenatore','allenatori'],CENTRI:['centro','centri'],ALI:['ala','ali'],GUARDIE:['guardia','guardie']};
+const scRuoli=l=>l.map(p=>p.s||'').sort().join();
+const scConta=l=>l.reduce((c,p)=>(c[p.s]=(c[p.s]||0)+1,c),{});
+const scParole=c=>Object.keys(SC_PL).filter(r=>c[r]>0).map(r=>c[r]+' '+SC_PL[r][c[r]>1?1:0]).join(', ');
+function scScelti(lato){ // i giocatori segnati da una parte, presi dalla rosa di quella squadra
+  const i=lato==='scOffre'?miaSquadra():ui.scA,rosa=i!=null&&S.teams[i]?S.rose[S.teams[i].name]||[]:[];
+  return ui[lato].map(n=>rosa.find(p=>norm(p.n)===norm(n))).filter(Boolean);
+}
+function scPareggio(quelli,questi){ // cosa resta da scegliere (e cosa è di troppo) in «questi» per pareggiare «quelli»
+  const a=scConta(quelli),b=scConta(questi),meno={},piu={};
+  Object.keys(SC_PL).forEach(r=>{const d=(a[r]||0)-(b[r]||0);if(d>0)meno[r]=d;if(d<0)piu[r]=-d});
+  return[scParole(meno)&&'Da scegliere: '+scParole(meno),scParole(piu)&&'Di troppo: '+scParole(piu)].filter(Boolean).join(' · ')||'Ruoli pari ✓';
+}
+const scSaldo=nome=>Number((S.credits||{})[nome])||0;
+const scCr=n=>n+(n===1?' credito':' crediti');
+const scQuota=()=>parseInt(ui.scCrediti,10)||0;
 const scQuando=d=>d?new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'}):'';
 function scGiocatore(p,togli){
   return`<div class="sc-g">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sc-n">${esc(p.n)}<small>${esc([(p.t||'').trim(),SC_RUOLO[p.s]].filter(Boolean).join(' · '))}</small></span>${togli?`<button data-sc-togli="${togli}" data-nome="${esc(p.n)}" aria-label="Togli ${esc(p.n)}">✕</button>`:''}</div>`;
 }
+const scPago=(x,mia)=>(x.crediti>0?x.da:x.a)===mia; // crediti>0: li dà chi ha proposto; <0: chi riceve
 function scLati(x,mia){ // sempre dal punto di vista di chi guarda
-  const ricevuta=x.a===mia,ricevo=ricevuta?x.offre:x.chiede,cedo=ricevuta?x.chiede:x.offre;
-  return`<div class="sc-lati"><div><div class="eyebrow">Ricevi</div>${(ricevo||[]).map(p=>scGiocatore(p)).join('')}</div><div><div class="eyebrow">Cedi</div>${(cedo||[]).map(p=>scGiocatore(p)).join('')}</div></div>`;
+  const ricevuta=x.a===mia,ricevo=ricevuta?x.offre:x.chiede,cedo=ricevuta?x.chiede:x.offre,cr=Math.abs(x.crediti||0),pago=scPago(x,mia);
+  const soldi=si=>cr&&si?`<div class="sc-g"><span class="sc-cr" aria-hidden="true">cr</span><span class="sc-n">${scCr(cr)}<small>adeguamento</small></span></div>`:'';
+  return`<div class="sc-lati"><div><div class="eyebrow">Ricevi</div>${(ricevo||[]).map(p=>scGiocatore(p)).join('')}${soldi(!pago)}</div><div><div class="eyebrow">Cedi</div>${(cedo||[]).map(p=>scGiocatore(p)).join('')}${soldi(pago)}</div></div>`;
 }
 function scRicevuta(x,mia){
   const fermo=propInCorso?'disabled':'';
+  const devo=x.crediti<0?-x.crediti:0,corto=devo>scSaldo(x.a_nome),no=fermo||corto?'disabled':'';
   return`<section class="card sc-ricevuta"><h2>${esc(x.da_nome)} ti ha inviato una proposta di scambio</h2>
     <p class="sub">${scQuando(x.creata)}</p>${scLati(x,mia)}
     ${giornataAperta()?`<div class="warnbox">La giornata ${S.giornata} è in corso: se accetti, i giocatori scambiati si schierano dalla giornata ${S.giornata+1}. Per la ${S.giornata} restano dov'erano.</div>`:''}
-    ${ui.scConferma===x.id?`<p class="sc-chiedi">Confermi? Lo scambio è immediato.</p><div class="row"><button class="primary grow" data-sc-si="${x.id}" ${fermo}>Sì, accetta</button><button class="grow" data-sc-no="1" ${fermo}>Annulla</button></div>`
-      :`<div class="row" style="margin-top:12px"><button class="primary grow" data-sc-accetta="${x.id}" ${fermo}>Accetta</button><button class="danger grow" data-sc-rifiuta="${x.id}" ${fermo}>Rifiuta</button></div>`}
+    ${corto?`<div class="warnbox">Per accettare servono ${scCr(devo)} e ne hai ${scSaldo(x.a_nome)}: per ora puoi solo rifiutare.</div>`:''}
+    ${ui.scConferma===x.id?`<p class="sc-chiedi">Confermi? Lo scambio è immediato.</p><div class="row"><button class="primary grow" data-sc-si="${x.id}" ${no}>Sì, accetta</button><button class="grow" data-sc-no="1" ${fermo}>Annulla</button></div>`
+      :`<div class="row" style="margin-top:12px"><button class="primary grow" data-sc-accetta="${x.id}" ${no}>Accetta</button><button class="danger grow" data-sc-rifiuta="${x.id}" ${fermo}>Rifiuta</button></div>`}
   </section>`;
 }
 function scNuova(mia){
   const chi=ui.scA!==mia&&S.teams[ui.scA]?ui.scA:null;
   let corpo='';
   if(chi!=null){
-    const scelti=(lato,sq)=>ui[lato].map(n=>(S.rose[sq]||[]).find(p=>norm(p.n)===norm(n))).filter(Boolean);
-    const offro=scelti('scOffre',S.teams[mia].name),chiedo=scelti('scChiede',S.teams[chi].name);
+    const offro=scScelti('scOffre'),chiedo=scScelti('scChiede'),mio=S.teams[mia].name,suo=S.teams[chi].name;
+    const quota=scQuota(),chiedoCr=ui.scVerso==='chiedo',chiPaga=chiedoCr?suo:mio;
+    const pari=offro.length>0&&scRuoli(offro)===scRuoli(chiedo),corto=quota>scSaldo(chiPaga);
+    const problema=offro.length&&chiedo.length&&!pari?`Gli scambi sono solo a parità di ruolo: ora cedi ${scParole(scConta(offro))} e ricevi ${scParole(scConta(chiedo))}.`
+      :corto?`${chiedoCr?esc(suo)+(scSaldo(suo)?' ha solo '+scCr(scSaldo(suo)):' non ha crediti residui'):(scSaldo(mio)?'Hai solo '+scCr(scSaldo(mio)):'Non hai crediti residui')}.`:'';
     const lato=(k,titolo,lista)=>`<div><div class="eyebrow">${titolo}</div>${lista.map(p=>scGiocatore(p,k)).join('')}<button class="sc-scegli" data-sc-scegli="${k}">+ Scegli</button></div>`;
-    corpo=`<div class="sc-lati">${lato('scOffre','Cedi',offro)}${lato('scChiede','Ricevi da '+esc(S.teams[chi].name),chiedo)}</div>
-      <div class="row" style="margin-top:12px"><button class="primary grow" id="scInvia" ${offro.length&&chiedo.length&&!propInCorso?'':'disabled'}>Invia proposta</button></div>`;
+    corpo=`<div class="sc-lati">${lato('scOffre','Cedi',offro)}${lato('scChiede','Ricevi da '+esc(suo),chiedo)}</div>
+      <div class="sc-crediti"><div class="eyebrow">Adeguamento in crediti (facoltativo)</div>
+        <div class="row"><div class="chips" role="group" aria-label="Chi dà i crediti">${[['do','Li do io'],['chiedo','Li chiedo']].map(([v,l])=>`<button class="chip" data-sc-verso="${v}" aria-pressed="${ui.scVerso===v}">${l}</button>`).join('')}</div>
+          <input id="scCrediti" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="0" value="${esc(ui.scCrediti)}" aria-label="Crediti di adeguamento"></div>
+        <p class="sub">Crediti residui: tu ${scSaldo(mio)}, ${esc(suo)} ${scSaldo(suo)}.</p></div>
+      ${problema?`<div class="warnbox">${problema}</div>`:''}
+      <div class="row" style="margin-top:12px"><button class="primary grow" id="scInvia" ${pari&&!corto&&!propInCorso?'':'disabled'}>Invia proposta</button></div>`;
   }
-  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Scegli la squadra a cui farla, poi i giocatori.</p>
+  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Scegli la squadra, poi i giocatori: stesso numero da una parte e dall'altra per ogni ruolo.</p>
     <div class="chips" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div>${corpo}</section>`;
 }
 function scStoria(x,mia){
-  const ricevuta=x.a===mia,altra=ricevuta?x.da_nome:x.a_nome,nomi=l=>(l||[]).map(p=>p.n).join(', ');
-  return`<div class="hist"><b>${ricevuta?'Da':'A'} ${esc(altra)}</b> · ${SC_ESITO[x.stato]||esc(x.stato)}<div class="det">Per te: ${esc(nomi(ricevuta?x.offre:x.chiede))} · Per ${esc(altra)}: ${esc(nomi(ricevuta?x.chiede:x.offre))} · ${scQuando(x.risposta||x.creata)}</div></div>`;
+  const ricevuta=x.a===mia,altra=ricevuta?x.da_nome:x.a_nome,cr=Math.abs(x.crediti||0),pago=scPago(x,mia);
+  const nomi=(l,soldi)=>[...(l||[]).map(p=>p.n),...(cr&&soldi?[scCr(cr)]:[])].join(', ');
+  return`<div class="hist"><b>${ricevuta?'Da':'A'} ${esc(altra)}</b> · ${SC_ESITO[x.stato]||esc(x.stato)}<div class="det">Per te: ${esc(nomi(ricevuta?x.offre:x.chiede,!pago))} · Per ${esc(altra)}: ${esc(nomi(ricevuta?x.chiede:x.offre,pago))} · ${scQuando(x.risposta||x.creata)}</div></div>`;
 }
 function viewProposte(){
   const mia=miaSquadra(),solo=t=>`<section class="card"><h2>Scambi</h2><p class="sub">${t}</p></section>`;
@@ -2380,13 +2410,14 @@ async function scFai(azione,fatto){ // una alla volta: due tocchi non fanno due 
 }
 function scInvia(){
   const mia=miaSquadra(),a=ui.scA;if(mia==null||!S.teams[a])return;
-  const sue=(lato,sq)=>ui[lato].filter(n=>(S.rose[sq]||[]).some(p=>norm(p.n)===norm(n)));
-  const offre=sue('scOffre',S.teams[mia].name),chiede=sue('scChiede',S.teams[a].name);
+  const offre=scScelti('scOffre'),chiede=scScelti('scChiede');
   if(!offre.length||!chiede.length)return toast('Scegli almeno un giocatore da dare e uno da ricevere');
-  return scFai(()=>SCAMBI.proponi(a,offre,chiede),()=>{ui.scOffre=[];ui.scChiede=[];ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
+  if(scRuoli(offre)!==scRuoli(chiede))return toast('Gli scambi sono solo a parità di ruolo');
+  const crediti=ui.scVerso==='chiedo'?-scQuota():scQuota();
+  return scFai(()=>SCAMBI.proponi(a,offre.map(p=>p.n),chiede.map(p=>p.n),crediti),()=>{ui.scOffre=[];ui.scChiede=[];ui.scCrediti='';ui.scVerso='do';ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
 }
 function scRispondi(id,si){
-  return scFai(()=>SCAMBI.rispondi(id,si),esito=>{ui.scConferma=null;toast({accettata:'Scambio eseguito',rifiutata:'Proposta rifiutata',ritirata:'La proposta era stata ritirata',annullata:'Proposta non più valida: un giocatore ha cambiato rosa'}[esito]||'Fatto')});
+  return scFai(()=>SCAMBI.rispondi(id,si),esito=>{ui.scConferma=null;toast({accettata:'Scambio eseguito',rifiutata:'Proposta rifiutata',ritirata:'La proposta era stata ritirata',annullata:'Proposta non più valida: rose o crediti sono cambiati'}[esito]||'Fatto')});
 }
 function scRitira(id){return scFai(()=>SCAMBI.ritira(id),esito=>toast(esito==='ritirata'?'Proposta ritirata':'Ormai non si può ritirare: '+String(SC_ESITO[esito]||esito).toLowerCase()))}
 async function scVisto(id){
@@ -3245,7 +3276,7 @@ function render(){
   const v={giornata:viewGiornata,voti:viewVoti,calendario:viewCalendario,squadre:viewSquadre,classifica:viewClassifica,penalita:viewPenalita,rose:viewRose,svincolati:viewSvincolati,scambi:viewScambi,infortuni:viewInfortuni,news:viewNews,partite:viewPartite,altro:viewAltro}[ui.tab]();
   const y=window.scrollY;
   const fe=document.activeElement;
-  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter')?fe.id:null;
+  const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter'||fe.id==='scCrediti')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
   const punto=puntoLista();
   $('#view').innerHTML=avvisoScambi()+avvisoNotifiche()+avvisoPenalita()+v;
@@ -3286,6 +3317,7 @@ document.addEventListener('click',async e=>{
   if(b.dataset.scGioc!==undefined)return scScegli(b.dataset.scGioc);
   if(b.dataset.scA!==undefined){const i=+b.dataset.scA;if(ui.scA!==i){ui.scA=i;ui.scChiede=[]}return render()}
   if(b.dataset.scTogli!==undefined){const l=ui[b.dataset.scTogli],i=l.findIndex(n=>norm(n)===norm(b.dataset.nome));if(i>=0)l.splice(i,1);return render()}
+  if(b.dataset.scVerso!==undefined){ui.scVerso=b.dataset.scVerso;return render()}
   if(b.dataset.scvista!==undefined){ui.scVista=b.dataset.scvista;ui.scConferma=null;return render()}
   if(b.dataset.scApri!==undefined){ui.scVista='proposte';return go('scambi')}
   if(b.dataset.scVisto!==undefined)return scVisto(+b.dataset.scVisto);
@@ -3590,6 +3622,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='injuryPaste')ui.injuryPaste=e.target.value;
   if(e.target.id==='numPaste')ui.numPaste=e.target.value;
   if(e.target.id==='injuryFilter'){ui.injuryFilter=e.target.value;render()}
+  if(e.target.id==='scCrediti'){ui.scCrediti=e.target.value.replace(/\D/g,'').slice(0,3);render()}
   if(e.target.id==='newsFilter'){ui.newsFilter=e.target.value;const el=document.getElementById('newsBody');if(el)el.innerHTML=newsTable()}
   if(e.target.id==='prefFilter'){ui.prefFilter=e.target.value;const el=document.getElementById('prefCerca');if(el)el.innerHTML=prefSuggeriti()}
   if(e.target.id==='faFilter'){ui.faFilter=e.target.value;const el=document.getElementById('faList');if(el)el.innerHTML=faRowsHtml(faFiltered(faList()))}
@@ -3644,7 +3677,7 @@ document.addEventListener('change',e=>{
   }
 });
 /* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
-const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','prefChi','prefPiu','faFilter','faRole','scVista','scA','scOffre','scChiede'];
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','prefChi','prefPiu','faFilter','faRole','scVista','scA','scOffre','scChiede','scCrediti','scVerso'];
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
