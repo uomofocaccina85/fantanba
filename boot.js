@@ -254,6 +254,13 @@ if(PUSH_POSSIBILE)navigator.serviceWorker.addEventListener('message',e=>{
   if(e.data&&e.data.fantaVai)window.dispatchEvent(new CustomEvent('fanta:vai',{detail:e.data.fantaVai}));
 });
 /* ---------- giocatori preferiti: ognuno vede e cambia solo i suoi ---------- */
+// le notizie salvate nel database: servono per le croci (out, questionable, probable)
+const SALUTE={
+  async notizie(dal){
+    const{data,error}=await sb.from('news_archivio').select('id,t,h,p,pp,f,tipo').gte('t',dal).neq('tipo','Recap').order('t',{ascending:false}).limit(800);
+    if(error)throw error;return data;
+  },
+};
 const PREFERITI={
   async elenco(){const{data,error}=await sb.from('preferiti').select('chiave,nome').order('nome');if(error)throw error;return data},
   async aggiungi(chiave,nome,chiavi){
@@ -280,7 +287,7 @@ async function apriApp(){
   const{rose,credits,...resto}=stato;
   window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
   window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
-  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI,partite:PARTITE};
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI,partite:PARTITE,salute:SALUTE};
   // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
   let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
   const p=pendenti();

@@ -1011,7 +1011,7 @@ function faRowsHtml(list){
     const ruolo=AUTH.isOwner
       ?`<select class="${e.r?'':'todo'}" data-fapos="${esc(e.k)}" aria-label="Ruolo di ${esc(e.n)}">${opts.map(([v,l])=>`<option value="${v}"${v===e.r?' selected':''}>${l}</option>`).join('')}</select>`
       :`<span class="badge${e.r?'':' b'}">${e.r?FA_ROLE_LABEL[e.r]:'Ruolo da assegnare'}</span>`;
-    return`<div class="li fa">${teamBadge(e.t)}<div style="min-width:0"><div class="nm">${esc(e.n)}</div><div class="fa-meta det">${ruolo}<span>${e.g}/${e.giocate} gare · media ${e.g?e.avg.toFixed(1).replace('.',','):'—'}</span></div></div><div class="fa-val"><div class="num">${e.val}</div><div class="det">valore</div></div></div>`;
+    return`<div class="li fa">${teamBadge(e.t)}<div style="min-width:0"><div class="nm">${esc(e.n)}${croce(e.n)}</div><div class="fa-meta det">${ruolo}<span>${e.g}/${e.giocate} gare · media ${e.g?e.avg.toFixed(1).replace('.',','):'—'}</span></div></div><div class="fa-val"><div class="num">${e.val}</div><div class="det">valore</div></div></div>`;
   }).join('')+'</div>';
 }
 function viewSvincolati(){
@@ -1317,7 +1317,7 @@ function viewSquadre(){
     const rp=rosterOf(r.name);
     return `<div class="pcard ${extraCls||''}">
       <div class="pc-top">${slotLabel(r)}<span class="postag">${esc(pos.label)}</span><span class="pts num${lvClasse(r.c)}">${r.name?fmt(r.val):'—'}</span></div>
-      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
+      <div class="pc-main">${conCroce(jerseyIcon(rp&&rp.t,rp&&rp.num),r.name)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
       <div class="pc-det">${detailLine(r)}</div>
       ${sel}${capInput}
@@ -1346,7 +1346,7 @@ function viewSquadre(){
     const roleLabel=role==='CENTRI'?'Centro':role==='ALI'?'Ala':role==='GUARDIE'?'Guardia':'';
     return `<div class="pcard bench-card">
       <div class="pc-top">${roleLabel?`<span class="postag">${esc(roleLabel)}</span>`:'<span></span>'}<span class="pts num${lvClasse(r.c)}">${r.name?fmt(r.val):'—'}</span></div>
-      <div class="pc-main">${jerseyIcon(rp&&rp.t,rp&&rp.num)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
+      <div class="pc-main">${conCroce(jerseyIcon(rp&&rp.t,rp&&rp.num),r.name)}<div class="pc-name">${nomeSlot(r.name)}</div></div>
       ${matchupHtml(rp&&rp.t)}
       ${r.c.live?`<div class="pc-det">${detailLine(r)}</div>`:''}
       ${sel}
@@ -1415,7 +1415,7 @@ function elencoScelta(s){
   const riga=v=>{
     const p=v.p,m=matchupOf(p.t),posto=dove(v.n);
     const gara=m?`T${m.turno} ${m.home?'🏠':'✈️'} ${m.opp}`:partite&&p.t?'nessuna partita':'';
-    return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
+    return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):conCroce(jerseyIcon(p.t,p.num),v.n)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
   };
   return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
     const lista=voci.filter(v=>ruolo?v.p.s===ruolo:!SG_RUOLI.some(([r])=>r===v.p.s)).sort((a,b)=>byName(a.n,b.n)); // per cognome
@@ -1633,6 +1633,158 @@ function coachIcon(teamAbbr){
     <path d="M14.1 11.5 L17.9 11.5 L17.2 20.6 L16 22.6 L14.8 20.6 Z" fill="${c.bg}" stroke="rgba(0,0,0,.35)" stroke-width="0.45" stroke-linejoin="round"/>
   </svg>`;
 }
+/* ---------- condizione fisica: croce rossa (out, doubtful), gialla (questionable, GTD), verde (probable) ----------
+   Si parte dall'injury report; se per un giocatore c'è una notizia più recente vale quella
+   («gioca» toglie la croce). Le notizie arrivano ogni minuto, e almeno ogni minuto si ricalcola */
+const CR_ORE={R:36,Y:36,G:36},CR_FINESTRA=48; // per quante ore vale l'ultima notizia
+// «gioca» vale 20 ore se il report dice «in dubbio» (la partita dopo può esserlo di nuovo), 36 negli altri casi;
+// «non è più nell'injury report» vale tutta la finestra
+const CR_COL={R:'#e5383b',Y:'#f2b200',G:'#1fa947'};
+const CR_R={c:'R',et:'Out'},CR_D={c:'R',et:'Doubtful'},CR_Y={c:'Y',et:'Questionable / GTD'},CR_G={c:'G',et:'Probable'},CR_P={c:'P',et:'Gioca'},CR_FUORI={c:'P',et:'Gioca',ore:48},CR_FORSE={c:'Y',et:'Questionable / GTD',debole:true};
+const CR_QUANDO='(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tonight|today|tomorrow|vs\\.?|versus|against)';
+// cosa dice un titolo (in inglese) sulla presenza del giocatore; null se non ne parla
+function crTitolo(titolo){
+  let s=' '+String(titolo||'').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ')+' ';
+  // modi di dire con «out», e assenze passate: non dicono niente sulla prossima partita
+  s=s.replace(/\b(?:come|came|comes|coming|figure[sd]?|pull(?:s|ed)?|carr(?:y|ies|ied)|knock(?:s|ed)?|shut(?:s|ting)?|point(?:s|ed)?|lash(?:es|ed)?|speak(?:s)?|spoke|burst(?:s)?|break(?:s)?|broke|check(?:s|ed)?|work(?:s|ed)?|hold(?:s)?|held|sold|stand(?:s)?|stood|step(?:s|ped)?|sort(?:s|ed)?|find(?:s)?|found|blow(?:s)?|blew) (?:\w+ )?out\b/g,' ')
+    .replace(/\b(?:after|since) (?:missing|being sidelined|sitting out|being out)[^,;.]*/g,' ')
+    .replace(/\bfrom (?:questionable|doubtful|probable|out|available)\b/g,' ')
+    .replace(/\breturn(?:s|ed|ing)? to (?:practice|workouts?|the bench|contact|the team)\b/g,' ');
+  const ha=re=>re.test(s);
+  if(ha(/\b(?:won't|will not) return (?:this season|until|before|in \d)/))return CR_R;
+  // esce dalla partita in corso: per la prossima è in dubbio
+  if(ha(/\b(?:won't|will not|not expected to|unlikely to) return\b|\bquestionable to return\b|\b(?:rest|remainder) of (?:the |\w+'s )?(?:game|contest|matchup|first half|night)\b|\b(?:leaves|leaving|exits|exited|departs|departed)\b[^.]*\b(?:game|contest|win|loss|early|injury)\b|\bleft (?:the |\w+'s )?(?:game|contest|win|loss)\b|\bleft early\b/))return CR_Y;
+  if(ha(/\b(?:out of the starting (?:lineup|five)|coming off the bench|come off the bench)\b/))return CR_P;
+  if(ha(/\boff the injury report\b|\bremoved from the injury report\b|\bnot (?:listed )?on the (?:\w+ )?injury report\b|\bno injury designation\b/))return CR_FUORI;
+  if(ha(/\bdoubtful\b/))return CR_D;
+  if(ha(/\bquestionable\b|\bgame[- ]time (?:decision|call)\b|\bgtd\b/))return CR_Y;
+  if(ha(/\bprobable\b/))return CR_G;
+  if(ha(/\b(?:won't|will not|not expected to|not going to|unlikely to) (?:play|start|suit up|be available|be in the lineup)\b|\bnot playing\b|\b(?:isn't|not|won't be) available\b/))return CR_R;
+  if(ha(new RegExp('\\b(?:expected|likely|on track|slated|set|trending|expects) (?:to )?(?:play|start|suit up|return to (?:the )?(?:starting )?(?:lineup|action)|return (?:on )?'+CR_QUANDO+')')))return CR_G;
+  if(ha(/\b(?:could|may|might) miss\b(?!.*\b(?:weeks|months|season)\b)/))return CR_FORSE;
+  if(ha(/\b(?:ruled out|will be out|is out|are out|listed (?:as )?out|to out|still out|remains out|sits out|sit out|sitting out|will sit|sidelined|season-ending)\b/)
+    ||ha(new RegExp('\\bout (?:for|until|indefinitely|at least|with|'+CR_QUANDO+'|\\d)'))
+    ||ha(/\bout(?=\s*(?:[,;:.)]|$))/)
+    ||ha(/\b(?:will|to|should|expected to|set to|likely to|going to|could|may|might) miss\b(?!\w)(?! (?:practice|shootaround))/)
+    ||ha(/\bmiss(?:es)? (?:at least |about |around |up to |the next |the |several |multiple |some |more |a few |a )*(?:(?:\d+(?:-\d+)?|one|two|three|four|five|six) )?(?:more )?(?:games?|weeks?|months?|season)\b/)
+    ||ha(/\b(?:undergo(?:es|ing)?|will have|to have|underwent) (?:\w+ ){0,3}surgery\b|\btorn (?:acl|achilles|mcl|meniscus|labrum|ligament|biceps|hamstring)\b|\bre-?evaluated in\b|\b(?:expected|could|should|will|likely) (?:to )?return (?:in|next) /))return CR_R;
+  if(ha(/\b(?:is|are) (?:now )?available\b|\bupgraded to available\b|\bcleared (?:to play|to return|for)\b|\bwill (?:play|start|suit up|be available|be in the (?:starting )?lineup|return)\b|\b(?:is|are) (?:playing|starting)\b|\breturns\b|\bin (?:his )?return\b|\breturn(?:s|ed) (?:from|after)\b|\bback in (?:the )?(?:starting )?lineup\b|\bmakes? (?:his )?(?:season )?debut\b/)
+    ||ha(new RegExp('\\bavailable (?:for|to play|to return|on|'+CR_QUANDO+')')))return CR_P;
+  if(ha(/\bday[- ]to[- ]day\b|\b(?:could|may|might) (?:return|sit|play)\b|\buncertain\b|\bin doubt\b/))return CR_FORSE;
+  return null;
+}
+// lo stato scritto nell'injury report
+function crDaReport(testo){
+  const s=String(testo||'').toLowerCase();
+  if(/doubtful/.test(s))return CR_D;
+  if(/questionable|game.?time|\bgtd\b|day.?to.?day/.test(s))return CR_Y;
+  if(/probable/.test(s))return CR_G;
+  if(/available|cleared/.test(s))return null;
+  if(/\bout\b|sidelined|miss|suspend|injured reserve|\bir\b/.test(s))return CR_R;
+  return CR_Y;
+}
+const crGiornoUSA=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(ms);
+// «Mon, Dec 28» → 2026-12-28: l'anno si ricava da quando è stato letto il report
+function crGiornoReport(testo,letto){
+  const m=/([A-Za-z]{3}) (\d{1,2})\s*$/.exec(String(testo||'').trim());if(!m)return'';
+  const mese='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[1].toLowerCase());if(mese<0)return'';
+  const r=new Date(Date.parse(letto)||Date.now());let d=Date.UTC(r.getUTCFullYear(),mese,+m[2]);
+  if(d>r.getTime()+2*864e5)d=Date.UTC(r.getUTCFullYear()-1,mese,+m[2]);
+  return new Date(d).toISOString().slice(0,10);
+}
+// le parole di un nome o di un titolo, senza accenti né segni: «De’Aaron Fox» → deaaron, fox
+const crParole=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/đ/g,'d').replace(/ł/g,'l').replace(/ø/g,'o').replace(/['’.]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
+const crSenzaSuffisso=n=>String(n).trim().replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i,'');
+// di chi parla una notizia e cosa dice di ciascuno. Con più giocatori e frasi diverse, vale la sua
+function crDaNotizia(x,indice){
+  const titolo=String(x.h||''),parole=crParole(titolo),citati=new Map();
+  parole.forEach((w,i)=>(indice.get(w)||[]).forEach(g=>{if(g.parole.every((p,j)=>parole[i+j]===p))citati.set(g.k,g.parole[g.parole.length-1])}));
+  (x.f==='ts'?(x.pp||[]):(x.p?[x.p]:[])).forEach(n=>{const k=faKey(n),p=crParole(crSenzaSuffisso(n));if(p.length&&!citati.has(k))citati.set(k,p[p.length-1])});
+  if(!citati.size)return[];
+  const tutto=crTitolo(titolo);
+  const pezzi=titolo.split(x.f==='ts'?/;|,| but | while | as | with | and (?=[A-Z])/:/;| but | while |, (?=[A-Z][^,]* (?:is|are|will|won't|remains?) )/);
+  const diversi=new Set(pezzi.map(crTitolo).filter(Boolean).map(s=>s.et)).size>1;
+  return[...citati].map(([k,cognome])=>{
+    // nei titoli di theScore con più giocatori conta solo la frase col suo cognome
+    const suo=diversi||(x.f==='ts'&&citati.size>1);
+    if(!suo)return[k,tutto];
+    const pezzo=pezzi.find(p=>crParole(p).includes(cognome));
+    return[k,pezzo?crTitolo(pezzo):null];
+  }).filter(v=>v[1]);
+}
+/* mette insieme tutto: report {list,at}, notizie, giocatori conosciuti → Map(chiave → {c,et}) */
+function crStati(report,notizie,nomi,ora){
+  const indice=new Map();
+  nomi.forEach(n=>{const parole=crParole(crSenzaSuffisso(n));if(parole.length<2)return;const l=indice.get(parole[0])||[];l.push({k:faKey(n),parole});indice.set(parole[0],l)});
+  const rep=new Map();
+  (report.list||[]).forEach(v=>{const k=faKey(v.player||'');if(!k||rep.has(k))return;const s=crDaReport(v.status);if(s)rep.set(k,{...s,giorno:crGiornoReport(v.updated,report.at)})});
+  const ultima=new Map();
+  notizie.forEach(x=>{
+    const t=Date.parse(x.t),ore=(ora-t)/36e5;if(!t||x.tipo==='Recap'||ore>CR_FINESTRA)return;
+    crDaNotizia(x,indice).forEach(([k,s])=>{const p=ultima.get(k);if(!p||t>p.t||(t===p.t&&p.debole))ultima.set(k,{...s,t})});
+  });
+  const stati=new Map();
+  new Set([...rep.keys(),...ultima.keys()]).forEach(k=>{
+    const r=rep.get(k)||null;let n=ultima.get(k)||null;
+    const ore=n&&(n.c==='P'?n.ore||(r&&r.c==='Y'?20:36):CR_ORE[n.c]);
+    if(n&&(ora-n.t)/36e5>ore)n=null; // notizia scaduta: resta il report
+    let s=r;
+    if(n&&n.debole)s=r||n; // «day-to-day», «could return»: valgono solo se il report non dice altro
+    else if(n&&!(r&&r.giorno&&r.giorno>crGiornoUSA(n.t)))s=n.c==='P'?null:n; // il report aggiornato dopo vince
+    if(s)stati.set(k,{c:s.c,et:s.et});
+  });
+  return stati;
+}
+/* fine condizione fisica: regole */
+const SALUTE=window.FANTA&&window.FANTA.salute; // le notizie salvate nel database
+let INF=(typeof INJ_LIVE==='object'&&INJ_LIVE)||null; // l'ultimo injury report del server
+let SEGNALI=new Map(),crFirma='';
+const crNotizie=new Map(); // id -> notizia delle ultime 48 ore
+function crSvg(s){
+  return`<span class="croce c-${s.c}" role="img" aria-label="${s.et}" title="${s.et}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7.7" fill="#fff"/><path d="M6.1 2.5h3.8v3.6h3.6v3.8H9.9v3.6H6.1V9.9H2.5V6.1h3.6z" fill="${CR_COL[s.c]}" stroke="rgba(0,0,0,.3)" stroke-width=".5"/></svg></span>`;
+}
+// il posto della croce accanto a un giocatore: vuoto se sta bene, si riempie senza ridisegnare la pagina
+const crDentro=k=>{const s=SEGNALI.get(k);return s?crSvg(s):''};
+const croce=nome=>{if(!nome)return'';const k=faKey(nome);return`<span class="croce-posto" data-croce="${esc(k)}">${crDentro(k)}</span>`};
+const conCroce=(icona,nome)=>`<span class="mw">${icona}${croce(nome)}</span>`;
+// il report più recente tra quello dei dati di lega (anche incollato a mano) e quello del server
+function crReport(){
+  const a=Date.parse(S.injuriesUpdatedISO)||0,b=Date.parse(INF&&INF.updated)||0;
+  return INF&&b>=a?{list:INF.list||[],at:INF.updated}:{list:S.injuries||[],at:S.injuriesUpdatedISO};
+}
+// il report del server entra anche nella scheda Infortuni, se è più nuovo di quello che c'è
+function crAllineaReport(){
+  if(!INF||!INF.updated||!(Date.parse(INF.updated)>(Date.parse(S.injuriesUpdatedISO)||0)))return false;
+  S.injuries=INF.list||[];S.injuriesUpdatedISO=INF.updated;S.injuriesAuto=true;
+  S.injuriesUpdated=new Date(INF.updated).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
+  return true;
+}
+function crCalcola(){
+  const nomi=[];
+  Object.values(S.rose||{}).forEach(r=>r.forEach(p=>{if(p.s!=='COACH')nomi.push(p.n)}));
+  faList().forEach(e=>nomi.push(e.n));
+  const nuovi=crStati(crReport(),[...crNotizie.values(),...((NEWS&&NEWS.items)||[])],nomi,Date.now());
+  const firma=[...nuovi].map(([k,s])=>k+':'+s.et).sort().join('|');
+  if(firma===crFirma)return;
+  crFirma=firma;SEGNALI=nuovi;
+  document.querySelectorAll('[data-croce]').forEach(e=>{e.innerHTML=crDentro(e.dataset.croce)});
+  aggiornaScelta();
+}
+let crLetto=0,crInCorso=false;
+async function crLeggi(){ // le notizie nuove (la prima volta: tutte quelle delle ultime 48 ore), poi i conti
+  if(SALUTE&&!crInCorso){
+    crInCorso=true;
+    try{
+      const limite=Date.now()-CR_FINESTRA*36e5,dal=Math.max(limite,crLetto?crLetto-3*36e5:0);
+      const righe=await SALUTE.notizie(new Date(dal).toISOString());
+      (righe||[]).forEach(x=>{crNotizie.set(x.id,x);crLetto=Math.max(crLetto,Date.parse(x.t)||0)});
+      crNotizie.forEach((x,id)=>{if(Date.parse(x.t)<limite)crNotizie.delete(id)});
+    }catch(e){} // senza rete restano le croci di prima
+    crInCorso=false;
+  }
+  crCalcola();
+}
+/* fine condizione fisica */
 function parseNumbers(text){
   const lines=String(text).replace(/\r\n?/g,'\n').split('\n').map(l=>l.trim()).filter(Boolean);
   const warn=[];let applied=0;
@@ -3246,7 +3398,8 @@ try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
   if(SCHEDE_AVVISO.includes(window.FANTA_VAI))ui.tab=window.FANTA_VAI;
-  indexBox();render();
+  indexBox();crAllineaReport();crCalcola();render();
+  crLeggi();
   bootCloud();
   leggiNotifiche();
   leggiPreferiti();
@@ -3261,6 +3414,9 @@ setInterval(()=>{
   if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#view'))return;
   if(ui.tab==='squadre'||ui.tab==='calendario')render();
 },30000);
+// le croci della condizione fisica: ogni minuto, e appena si torna sull'app
+setInterval(()=>{if(document.visibilityState==='visible')crLeggi()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')crLeggi()});
 
 /* ---------- cloud: identità amministratore + dati condivisi in tempo reale ---------- */
 async function bootCloud(){
@@ -3297,6 +3453,7 @@ async function bootCloud(){
       applyFormDocsToS();
       faSyncRose();
       indexBox();
+      crAllineaReport();crCalcola();
       render();
     },()=>{});
   }catch(e){}
@@ -3311,12 +3468,13 @@ async function bootCloud(){
   try{
     db.collection('league').onSnapshot(qs=>{
       const nd=qs.docs.find(d=>d.id==='news'&&d.exists),news=nd?nd.data():null;
-      if(news&&(!NEWS||news.at!==NEWS.at)){NEWS=news;if(ui.tab==='news')render()}
+      if(news&&(!NEWS||news.at!==NEWS.at)){NEWS=news;if(ui.tab==='news')render();crLeggi()}
       const altro=JSON.stringify(qs.docs.filter(d=>d.id!=='news').map(d=>[d.id,d.data()]));
       if(altro===newsAltro)return; // sono cambiate solo le news
       newsAltro=altro;
-      const notte=[];let mosse=null,pen=null;
-      qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data();else if(d.id==='penalita')pen=d.data()});
+      const notte=[];let mosse=null,pen=null,inf=null;
+      qs.docs.forEach(d=>{if(!d.exists)return;if(/^nba\d+$/.test(d.id))notte.push([+d.id.slice(3),d.data()]);else if(d.id==='mosse')mosse=d.data();else if(d.id==='penalita')pen=d.data();else if(d.id==='infortuni')inf=d.data()});
+      if(inf&&(!INF||inf.updated!==INF.updated)){INF=inf;if(crAllineaReport()&&ui.tab==='infortuni')render();crCalcola()}
       if(JSON.stringify(pen)!==JSON.stringify(PEN)){PEN=pen;render()}
       NBA_LIVE=nbaParse(notte.sort((a,b)=>a[0]-b[0]).map(x=>x[1]));NBA_MOVES=nbaParseMoves(mosse);
       nbaApply();

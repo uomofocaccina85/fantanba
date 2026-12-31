@@ -163,6 +163,13 @@ button.pcirc{flex:none;display:flex;flex-direction:column;align-items:center;gap
 .pc-main .jersey{width:28px;height:28px;flex:none}
 .pc-name{font-weight:600;font-size:13px;overflow-wrap:anywhere;min-width:0;line-height:1.25}
 .pc-det{font-size:11px;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
+/* croce della condizione fisica: in alto a destra sulla maglia, o accanto al nome negli Svincolati */
+.mw{position:relative;display:inline-flex;flex:none;line-height:0}
+.mw .jersey{margin:0;vertical-align:0}
+.mw .croce-posto{position:absolute;top:-4px;right:-5px;line-height:0}
+.croce,.croce svg{display:block;width:15px;height:15px}
+.croce-posto:empty{display:none}
+.nm .croce-posto{display:inline-block;vertical-align:-2px;margin-left:6px;line-height:0}
 .pcard select{margin-top:7px;font-size:12.5px;padding:7px}
 select.sel-nascosta{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0;pointer-events:none}
 button.cambia{display:block;width:100%;margin-top:7px;min-height:38px;padding:6px 8px;font-size:12.5px;background:transparent;border-color:var(--accent);color:var(--accent)}
@@ -377,7 +384,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=09417113f6"></script>
-<script src="boot.js?v=09417113f6"></script>
+<script src="config.js?v=2b06be874f"></script>
+<script src="boot.js?v=2b06be874f"></script>
 </body>
 </html>
