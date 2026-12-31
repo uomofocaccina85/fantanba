@@ -1354,6 +1354,7 @@ function toccoCampana(){
 }
 function vaiDaAvviso(v){
   v=String(v||'');
+  chiudiScheda(true);
   if(v.startsWith('news:')){ // «news:<link> <giocatore>»: si apre proprio quella notizia
     const s=v.slice(5),i=s.indexOf(' ');
     ui.newsVista='preferiti';go('news');
@@ -2070,7 +2071,7 @@ function chiudiNotizia(daIndietro){
   if(!daIndietro&&history.state&&history.state.fantaNews)history.back();
 }
 window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaNews))chiudiNotizia(true)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')chiudiNotizia()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){chiudiNotizia();chiudiScheda()}});
 /* ---------- Partite: le partite NBA di ogni notte, lette da ESPN attraverso il server ---------- */
 const PG_DA='20261001',PG_A='20270630';
 const PG={giorno:'',base:'',dati:new Map(),box:new Map(),aperta:'',timer:null,seq:0,errore:false,centra:true,scroll:0,scorri:{}};
@@ -2129,8 +2130,10 @@ function pgMiei(){
   return new Set(((t&&S.rose&&S.rose[t.name])||[]).filter(p=>p.s!=='COACH').map(p=>faKey(p.n)));
 }
 function pgTabella(id,s,i,stato,miei){
-  const mio=x=>!!x.f&&miei.has(faKey(x.f)),nome=x=>mio(x)?`<span class="pg-mio">${esc(x.n)}</span>`:esc(x.n);
-  const riga=x=>`<tr><th scope="row"${mio(x)?' class="pg-mio"':''}>${esc(x.n)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
+  // il nome apre la scheda del giocatore (medie e game log)
+  const link=x=>x.id?`<button class="pg-nome" data-atleta="${esc(x.id)}" data-chi="${esc(x.f||x.n)}">${esc(x.n)}</button>`:esc(x.n);
+  const mio=x=>!!x.f&&miei.has(faKey(x.f)),nome=x=>mio(x)?`<span class="pg-mio">${link(x)}</span>`:link(x);
+  const riga=x=>`<tr><th scope="row"${mio(x)?' class="pg-mio"':''}>${link(x)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
   const giocato=s.giocatori.filter(x=>x.v),tit=giocato.filter(x=>x.tit),panca=giocato.filter(x=>!x.tit);
   const sep=panca.length&&tit.length?`<tr class="pg-sep"><th>Panchina</th><td colspan="${PG_COL.length}"></td></tr>`:'';
   // chi non ha giocato: per scelta dell'allenatore, oppure per un altro motivo (infortunio…)
@@ -2238,6 +2241,65 @@ function pgApri(id){
   if(PG.aperta)pgCarica();else pgProgramma();
 }
 document.addEventListener('change',e=>{if(e.target.id==='pgCalendario'&&e.target.value)pgScegli(e.target.value.replace(/-/g,''),true)});
+/* ---------- scheda giocatore: medie stagionali e game log, da ESPN attraverso il server ---------- */
+const SC={dati:new Map(),aperto:'',seq:0};
+const SC_MEDIE=['PG','MIN','PT','RIM','AST','REC','STO','PP','FAL','TIRI','T%','3PT','3P%','TL','TL%'];
+const SC_GARA=['MIN','PT','RIM','AST','REC','STO','PP','FAL','TIRI','3PT','TL'];
+const SC_MESI={january:'Gennaio',february:'Febbraio',march:'Marzo',april:'Aprile',may:'Maggio',june:'Giugno',october:'Ottobre',november:'Novembre',december:'Dicembre'};
+const scNum=v=>esc(String(v).replace(/\./g,','));
+const scCelle=v=>v.map(x=>`<td>${scNum(x)}</td>`).join('');
+const scTabella=(teste,corpo,piede)=>`<div class="pg-tab sc-tab"><table><thead><tr>${teste.map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${corpo}</tbody>${piede?`<tfoot>${piede}</tfoot>`:''}</table></div>`;
+function schedaHtml(g){
+  const dati=[g.ruolo,g.numero?'#'+g.numero:'',g.eta?g.eta+' anni':''].filter(Boolean).join(' · ');
+  const i=g.infortunio,giorno=iso=>/^\d{4}-\d\d-\d\d/.test(iso)?iso.slice(8,10)+'/'+iso.slice(5,7):'';
+  const testa=`<div class="sc-testa">${g.squadra?teamBadge(g.squadra):''}<div><h2>${esc(g.nome)}</h2><div class="det">${esc(dati)}</div></div></div>`
+    +(i&&i.stato?`<p class="sc-inf">Infortunio: ${esc([i.stato,i.tipo].filter(Boolean).join(' – '))}${giorno(i.rientro)?' · rientro previsto '+giorno(i.rientro):''}</p>`:'');
+  let medie;
+  if(!g.stagioni)medie='<p class="sub">Medie non disponibili in questo momento.</p>';
+  else if(!g.stagioni.length)medie='<p class="sub">Ancora nessuna partita in NBA.</p>';
+  else medie=scTabella(['Stagione',...SC_MEDIE],
+    g.stagioni.map(x=>`<tr><th scope="row">${esc(x.s)}<small>${esc(x.sq)}</small></th>${scCelle(x.v)}</tr>`).join(''),
+    g.carriera?`<tr><th scope="row">Carriera</th>${scCelle(g.carriera)}</tr>`:'');
+  const colonne=['Partita','Ris.',...SC_GARA];
+  const gara=x=>{const d=x.d?lvGiorno(x.d):'';return `<tr><th scope="row">${d?d.slice(6)+'/'+d.slice(4,6):''} ${x.casa?'vs':'@'} ${esc(x.avv)}</th><td class="${x.esito==='W'?'sc-v':'sc-s'}">${x.esito==='W'?'V':'S'} ${esc(x.p)}</td>${scCelle(x.v)}</tr>`};
+  const mese=m=>`<tr class="pg-sep"><th>${esc(SC_MESI[m.mese.toLowerCase()]||m.mese)}</th><td colspan="${colonne.length-1}"></td></tr>`
+    +m.gare.map(gara).join('')+(m.media?`<tr class="sc-media"><th scope="row">Media</th><td></td>${scCelle(m.media)}</tr>`:'');
+  const titolo=t=>t.replace('Regular Season','· stagione regolare').replace(/Postseason|Playoffs/,'· playoff');
+  let log;
+  if(!g.partite)log='<section class="card"><h3>Game log</h3><p class="sub">Partite non disponibili in questo momento.</p></section>';
+  else if(!g.partite.length)log='<section class="card"><h3>Game log</h3><p class="sub">Nessuna partita giocata in questa stagione.</p></section>';
+  else log=g.partite.map(t=>`<section class="card"><h3>Game log ${esc(titolo(t.titolo))}</h3>${scTabella(colonne,t.mesi.map(mese).join(''))}</section>`).join('');
+  return testa+`<section class="card"><h3>Medie stagionali</h3>${medie}</section>`+log;
+}
+function apriScheda(id,nome){
+  SC.aperto=id;
+  $('#schedaTitolo').textContent=nome;
+  const chiuso=$('#scheda').hidden;
+  $('#scheda').hidden=false;document.body.style.overflow='hidden';
+  if(chiuso)history.pushState({fantaScheda:1},''); // così il tasto indietro del telefono chiude la scheda
+  $('#schedaCorpo').scrollTop=0;
+  const c=SC.dati.get(id);
+  if(c&&Date.now()-c.alle<120000){$('#schedaCorpo').innerHTML=schedaHtml(c.g);return}
+  caricaScheda(id);
+}
+async function caricaScheda(id){
+  const seq=++SC.seq;let g=null,limite;
+  $('#schedaCorpo').innerHTML='<p>Carico la scheda…</p>';
+  try{
+    const r=await Promise.race([window.FANTA.partite({giocatore:id}),new Promise((_,ko)=>{limite=setTimeout(()=>ko(new Error('tempo scaduto')),20000)})]);
+    g=r&&r.giocatore;if(!g||!g.nome)throw new Error('risposta non valida');
+    if(g.stagioni&&g.partite)SC.dati.set(id,{alle:Date.now(),g}); // se manca un pezzo, la prossima volta si richiede
+  }catch(e){g=null}
+  clearTimeout(limite);
+  if(seq!==SC.seq||SC.aperto!==id||$('#scheda').hidden)return; // chiusa o passata a un altro nel frattempo
+  $('#schedaCorpo').innerHTML=g?schedaHtml(g):`<p>Non riesco a caricare la scheda.</p><p><button data-riprova="${esc(id)}">Riprova</button></p>`;
+}
+function chiudiScheda(daIndietro){
+  if($('#scheda').hidden)return;
+  $('#scheda').hidden=true;SC.aperto='';$('#schedaCorpo').replaceChildren();document.body.style.overflow='';
+  if(!daIndietro&&history.state&&history.state.fantaScheda)history.back();
+}
+window.addEventListener('popstate',e=>{if(!(e.state&&e.state.fantaScheda))chiudiScheda(true)});
 document.addEventListener('scroll',e=>{
   const x=e.target;if(!x||x===document||!x.dataset)return;
   if(x.id==='pgGiorni')PG.scroll=x.scrollLeft;else if(x.dataset.scorri)PG.scorri[x.dataset.scorri]=x.scrollLeft;
@@ -2554,6 +2616,9 @@ document.addEventListener('click',async e=>{
   if(b.dataset.stella!==undefined){if(b.closest('#prefCerca'))ui.prefFilter='';return cambiaPreferito(b.dataset.stella)}
   if(b.dataset.vista!==undefined){ui.newsVista=b.dataset.vista;return render()}
   if(b.id==='lettoreChiudi')return chiudiNotizia();
+  if(b.id==='schedaChiudi')return chiudiScheda();
+  if(b.dataset.atleta!==undefined)return apriScheda(b.dataset.atleta,b.dataset.chi);
+  if(b.dataset.riprova!==undefined)return caricaScheda(b.dataset.riprova);
   if(b.id==='campana')return toccoCampana();
   if(b.id==='notifSi')return attivaNotifiche();
   if(b.id==='notifNo'){notifMostra=false;segnaNotificheNo();return render()}

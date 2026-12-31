@@ -189,6 +189,25 @@ button.stella[aria-pressed=true]{color:#e09b00}
 .pg-q thead th{color:var(--muted);font-weight:600}
 .pg-q tbody th{text-align:left}
 .pg-sqt{display:flex;align-items:center;gap:8px;padding:10px 14px 4px}
+button.pg-nome{border:0;background:none;padding:0;min-height:0;border-radius:0;color:inherit;font:inherit;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px}
+.pg-tab th button.pg-nome{display:block;width:100%;text-align:left;padding:6px 0;margin:-6px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-fuori button.pg-nome{padding:5px 0}
+.scheda .lettore-corpo{background:var(--bg);padding:12px 10px 24px}
+.scheda .lettore-corpo>p{color:var(--muted);padding:6px 4px}
+.sc-testa{display:flex;align-items:center;gap:12px;padding:2px 4px 12px}
+.sc-testa .tbadge{width:44px;height:44px;font-size:14px}
+.sc-testa h2{font-size:22px}
+.sc-testa .det{color:var(--muted);font-size:13px}
+.sc-inf{background:var(--warn-soft);border-radius:8px;padding:8px 10px;font-size:13px;margin:0 4px 12px}
+.scheda .card{padding:10px 0 6px;margin-bottom:12px}
+.scheda .card h3{padding:0 14px 6px;font-size:16px}
+.scheda .card .sub{padding:0 14px}
+.pg-tab.sc-tab tbody td:nth-child(3){font-weight:inherit}
+.pg-tab.sc-tab tbody td:nth-child(4),.pg-tab.sc-tab tfoot td:nth-child(4){font-weight:800}
+.sc-tab tr>th:first-child{max-width:none}
+.sc-tab th small{color:var(--muted);font-weight:600;margin-left:4px}
+.sc-tab .sc-media th,.sc-tab .sc-media td{color:var(--muted);font-weight:700}
+.sc-tab td.sc-v{color:var(--good)}.sc-tab td.sc-s{color:var(--bad)}
 .pg-tab{overflow-x:auto}
 .pg-tab table{border-collapse:collapse;min-width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pg-tab th,.pg-tab td{padding:6px 7px;text-align:right;border-bottom:1px solid var(--line)}
@@ -263,6 +282,10 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
 <nav class="bar" aria-label="Sezioni"><div class="in" id="nav"></div></nav>
 <div id="toast" class="toast" hidden></div>
 <div id="lightbox" class="lightbox" hidden><img id="lightboxImg" src="" alt="Foto calendario turni a schermo intero"></div>
+<div id="scheda" class="lettore scheda" hidden role="dialog" aria-modal="true" aria-label="Scheda giocatore">
+  <div class="lettore-barra"><button id="schedaChiudi">‹ Partite</button><strong id="schedaTitolo"></strong><span>ESPN</span></div>
+  <div class="lettore-corpo" id="schedaCorpo"></div>
+</div>
 <div id="lettore" class="lettore" hidden role="dialog" aria-modal="true" aria-label="Notizia">
   <div class="lettore-barra"><button id="lettoreChiudi">‹ News</button><strong id="lettoreTitolo"></strong><span id="lettoreFonte"></span></div>
   <div class="lettore-corpo" id="lettoreCorpo"></div>
@@ -292,7 +315,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=fa29f751f8"></script>
-<script src="boot.js?v=fa29f751f8"></script>
+<script src="config.js?v=a8ef592459"></script>
+<script src="boot.js?v=a8ef592459"></script>
 </body>
 </html>
