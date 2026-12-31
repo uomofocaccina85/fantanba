@@ -47,13 +47,13 @@ if(typeof INJ_LIVE==='object'&&INJ_LIVE&&INJ_LIVE.updated&&(!S.injuriesUpdatedIS
 }
 S.teams.forEach(migrateTeam);
 faState(S);
-let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
+let ui={editRose:false,editP:null,tab:'giornata',team:0,edit:false,paste:'',confirm:false,teamR:0,editTot:false,backup:'',msg:'',trade:{teamA:0,teamB:1,selA:new Set(),selB:new Set(),warn:[]},lineupPaste:'',lineupMsg:'',scVista:'proposte',scA:null,scOffre:[],scChiede:[],scConferma:null,injuryPaste:'',injuryMsg:'',injuryFilter:'',newsFilter:'',newsVista:'tutte',prefFilter:'',prefChi:'',prefPiu:false,faFilter:'',faRole:'',numPaste:'',numMsg:'',calBusy:false,calMsg:'',delFoto:null,auto:null,salvoVoti:0,avvisoChiusura:''};
 /* ---------- accesso: amministratore (owner) vs resto della lega (sola lettura) ---------- */
 let AUTH={ready:false,isOwner:!!window.FANTA.isAdmin,noData:false};
 /* ---------- aggiornando la pagina si resta dov'era ---------- */
 // Scheda aperta, squadra scelta e prova «come utente» si ricordano finché l'app resta aperta:
 // ricaricandola si ritrovano. Valgono solo per chi le aveva (non per chi entra dopo di lui).
-const VISTA='fantanba-vista',VISTA_CAMPI=['tab','team','teamR','newsVista','prefChi'];
+const VISTA='fantanba-vista',VISTA_CAMPI=['tab','team','teamR','newsVista','prefChi','scVista','scA'];
 let anteprima=false; // l'amministratore sta guardando l'app come un utente normale
 const chiSono=()=>window.FANTA?window.FANTA.team+(window.FANTA.isAdmin?' admin':''):'';
 function leggiVista(){try{const v=JSON.parse(sessionStorage.getItem(VISTA));return v&&v.chi===chiSono()?v:null}catch(e){return null}}
@@ -66,6 +66,8 @@ function ricordaVista(){
 function modificheInSospeso(){try{return Object.keys(JSON.parse(localStorage.getItem('fantanba-da-inviare'))||{}).length>0}catch(e){return false}}
 let REAL_IS_OWNER=true; // valore vero di AUTH.isOwner, salvato a parte così l'amministratore può provare la vista "utente normale" e tornare indietro
 let FA_REMOTE=null;
+// proposte di scambio fatte o ricevute dalla propria squadra (null finché non sono state lette)
+let PROP=null,propLette='',propGiro=0,propInCorso=false;
 let MY_ID=null,MY_TEAM=null,FORM_DOCS={},FORM_READY=false,myTeamJumped=false;
 if(window.FANTA.team!=null)ui.team=window.FANTA.team;
 const MUT_IDS=new Set(['saveP','delP','addBox','clearBox','undoBox','closeYes','undoBtn','doImport','resetYes','doTrade','undoTrade','applyLineups','applyInjuries','clearInjuries','applyNumbers','addTurno','addUtente']);
@@ -228,10 +230,36 @@ function load(){
   return fresh();
 }
 function fresh(){return {...clone(DATA.seed),rose:clone(DATA.rose),credits:clone(DATA.credits||{})}}
-function roleOf(name,teamName){
-  const list=S.rose[teamName]||[];
+/* ---------- scambi fatti a giornata in corso ---------- */
+// Chi viene scambiato quando la giornata è già aperta resta, per quella giornata, alla squadra che lo ha
+// ceduto: nella nuova si schiera dalla successiva. La stessa regola è nel database (private.rosa_giornata).
+// S.passaggi: [{id,g,ap,n,da,a,p}] — g giornata, ap se era aperta, p la scheda del giocatore
+function giornataAperta(){const c=S.calendar&&S.calendar[S.giornata],t1=turno1();return!!(c&&(c.photos||[]).length)||!!(t1&&Date.now()>=new Date(t1.lockAt).getTime())}
+function sospesi(){ // per giocatore: chi lo ha in questa giornata (da) e di chi è adesso (a)
+  const netti=new Map(),g=S.giornata;
+  (S.passaggi||[]).forEach(x=>{
+    if(!(x.g>g||(x.g===g&&x.ap)))return;
+    const k=norm(x.n),gia=netti.get(k);
+    if(gia){gia.a=x.a;gia.p=x.p}else netti.set(k,{k,n:x.n,da:x.da,a:x.a,p:x.p});
+  });
+  netti.forEach((v,k)=>{if(v.da===v.a)netti.delete(k)}); // andato e tornato
+  return netti;
+}
+function schedaDi(name){ // la scheda del giocatore, in qualunque rosa sia
   const k=norm(name);
-  const hit=list.find(p=>norm(p.n)===k);
+  for(const l of Object.values(S.rose||{})){const p=(l||[]).find(x=>norm(x.n)===k);if(p)return p}
+  return null;
+}
+function rosaGiornata(squadra){ // chi può stare in formazione nella giornata in corso
+  const rosa=S.rose[squadra]||[],netti=sospesi();
+  if(!netti.size)return rosa;
+  const out=rosa.filter(p=>{const v=netti.get(norm(p.n));return!(v&&v.a===squadra)});
+  netti.forEach(v=>{if(v.da===squadra&&!out.some(p=>norm(p.n)===v.k))out.push(schedaDi(v.n)||v.p)});
+  return out;
+}
+function roleOf(name,teamName){
+  const k=norm(name),trova=l=>(l||[]).find(p=>norm(p.n)===k);
+  const hit=trova(rosaGiornata(teamName))||trova(S.rose[teamName]);
   return hit?hit.s:null;
 }
 function canonicalizeStarters(t){
@@ -347,7 +375,7 @@ function matchCoachName(raw,roster){
   return hit?hit.n:null;
 }
 function parseSegment(seg,teamName){
-  const roster=S.rose[teamName]||[];
+  const roster=rosaGiornata(teamName);
   let coach=null;
   const matched=[];
   const warn=[];
@@ -770,7 +798,7 @@ function coachBonusFor(own,opp){
   return total;
 }
 function abbrOf(name,teamName){
-  const list=S.rose[teamName]||[];
+  const list=rosaGiornata(teamName);
   const k=norm(name);
   const hit=list.find(p=>norm(p.n)===k);
   return hit&&hit.t?String(hit.t).trim().toUpperCase():null;
@@ -1050,16 +1078,17 @@ function viewSvincolati(){
 const TABS=[['rose','Rose'],['svincolati','Svincolati'],['calendario','Calendario'],['squadre','Formazioni'],['voti','Voti'],['classifica','Classifica'],['infortuni','Infortuni'],['news','News'],['penalita','Penalità'],['partite','Partite'],['giornata','Giornata'],['scambi','Scambi'],['altro','Dati']];
 function renderNav(){
   const tabs=AUTH.isOwner?TABS:TABS.filter(([k])=>!SOLO_ADMIN.includes(k));
-  $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}</button>`).join('');
+  const nSc=inAttesaPerMe().length+risposteNuove().length;
+  $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" ${ui.tab===k?'aria-current="page"':''}>${l}${k==='scambi'&&nSc?`<span class="nav-n">${nSc}</span>`:''}</button>`).join('');
   $('#nav').style.setProperty('--col',Math.ceil(tabs.length/2));
   $('#gday').textContent='Giornata '+S.giornata;
 }
 function nPlayers(){const a=S.box.length,d=S.box.filter(p=>p.dnp).length;return{a,d,played:a-d}}
 
-const SOLO_ADMIN=['giornata','scambi','altro'];
+const SOLO_ADMIN=['giornata','altro'];
 // scheda Voti: solo l'immagine dei voti, rifatta quando cambia qualcosa che vi compare
 function chiaveVoti(){
-  return JSON.stringify([S.giornata,window.innerWidth>=800,S.teams.map(t=>[t.name,calcTeam(t,true).rows.map(r=>[r.kind,r.name,r.val,r.c.status,r.c.bonus||0,!!r.c.live,!!r.c.inCorso]),(S.rose[t.name]||[]).map(p=>[p.n,p.t,p.num])])]);
+  return JSON.stringify([S.giornata,window.innerWidth>=800,S.teams.map(t=>[t.name,calcTeam(t,true).rows.map(r=>[r.kind,r.name,r.val,r.c.status,r.c.bonus||0,!!r.c.live,!!r.c.inCorso]),rosaGiornata(t.name).map(p=>[p.n,p.t,p.num])])]);
 }
 async function preparaVoti(chiave){
   try{
@@ -1292,7 +1321,7 @@ function detailLine(r){
 }
 function viewSquadre(){
   const t=S.teams[ui.team];const ct=calcTeam(t,true);
-  const roster=(S.rose[t.name]||[]);
+  const roster=rosaGiornata(t.name);
   const mine=canEditTeam(ui.team);
   const lockT=(!AUTH.isOwner)?activeLockTurno():null;
   const attesa=!AUTH.isOwner&&attesaCalendario();
@@ -1391,6 +1420,10 @@ function viewSquadre(){
   const editBtnHtml=canEdit?`<button id="editBtn" class="${ui.edit?'primary':''}">${ui.edit?'Fatto':'Modifica formazione'}</button>`:'';
   const inCorso=turnoInCorso();
   const turnoBanner=inCorso?`<div class="warnbox">Turno ${inCorso} in corso</div>`:'';
+  // scambi a giornata in corso: chi resta qui fino a fine giornata e chi arriva dalla prossima
+  const netti=[...sospesi().values()],nomiDi=f=>netti.filter(f).map(v=>esc(v.n)).join(', ');
+  const restano=nomiDi(v=>v.da===t.name),arrivano=nomiDi(v=>v.a===t.name);
+  const scambioBanner=restano||arrivano?`<div class="warnbox">Scambio a giornata in corso.${restano?` Per la giornata ${S.giornata} restano qui: <b>${restano}</b>.`:''}${arrivano?` Arrivati, in formazione dalla giornata ${S.giornata+1}: <b>${arrivano}</b>.`:''}</div>`:'';
   const recBanner=rec?`<div class="warnbox">Formazione non inserita prima del turno 1: vale quella del turno 1 della giornata ${t.recuperataDa}, bloccata per tutta la giornata.${AUTH.isOwner?' Solo tu, da amministratore, puoi correggerla.':''}</div>`:'';
   const attesaBanner=attesa?`<div class="warnbox">Le formazioni della giornata ${S.giornata} si aprono quando l'amministratore carica il calendario.</div>`:'';
   const noMatchupHint=(!attesa&&!matchupsOf(S.giornata)&&(mine||AUTH.isOwner))?`<p class="sub" style="margin-top:6px">${!AUTH.isOwner?'Turni e avversari non ancora inseriti: la foto è in Calendario.':attesaCalendario()?'Carica il calendario di questa giornata nella scheda Calendario.':'Avversari non ancora inseriti: manda la foto del calendario in chat.'}</p>`:'';
@@ -1401,6 +1434,7 @@ function viewSquadre(){
     ${attesaBanner}
     ${recBanner}
     ${turnoBanner}
+    ${scambioBanner}
     ${noMatchupHint}
     ${(ui.edit&&canEdit)?'<p class="sub" style="margin-top:8px">Il quintetto ha ruoli fissi: centro, due ali, due guardie — tra questi cinque scegli il capitano con il pallino (vale punti doppi). Il sesto uomo è libero e non può essere capitano, ma conta come riserva: tra sesto uomo e panchina insieme deve sempre esserci almeno un centro, un\'ala e una guardia, così puoi sempre sostituire chi non gioca con uno dello stesso ruolo. Se scegli un giocatore già schierato, i due si scambiano di posto; nell\'elenco trovi solo gli spostamenti che lasciano la formazione in regola. Chi ha già giocato può scendere in panchina, passare tra titolare e sesto uomo e tornare dov\'era, finché non scatta il blocco del turno successivo. Chi ha già giocato ed era in panchina al blocco non può salire in campo né diventare capitano. Conta come già giocato anche chi non è sceso in campo, se la partita della sua squadra è passata.</p>':''}
     ${body}
@@ -1412,7 +1446,7 @@ function viewSquadre(){
    Le tendine di viewSquadre restano (nascoste) e fanno da fonte: dicono chi si può scegliere e
    applicano la scelta con le regole di sempre. Qui cambia solo come si sceglie */
 const SG_RUOLI=[['CENTRI','Centri'],['ALI','Ali'],['GUARDIE','Guardie'],['COACH','Allenatori']];
-const SG={slot:'',html:'',indietro:0};
+const SG={slot:'',multi:'',html:'',indietro:0};
 const tendina=slot=>document.querySelector(`#view select[data-slot="${slot}"]`);
 const titoloPosto=slot=>{const[f,i]=slot.split(':');return f==='starters'?POS[+i].label:f==='bench'?'Panchina':'Allenatore'};
 function preparaScelte(){
@@ -1427,7 +1461,7 @@ function preparaScelte(){
   aggiornaScelta();
 }
 function elencoScelta(s){
-  const sq=S.teams[ui.team],rosa=S.rose[sq.name]||[],partite=matchupsOf(S.giornata);
+  const sq=S.teams[ui.team],rosa=rosaGiornata(sq.name),partite=matchupsOf(S.giornata),netti=sospesi();
   const dove=nome=>{ // dove si trova ora in formazione: scegliendolo i due si scambiano
     const k=norm(nome),i=sq.starters.findIndex(n=>norm(n)===k);
     if(i>=0)return i===5?'Sesto uomo':i===(sq.captain??0)?'Capitano':'Quintetto';
@@ -1437,18 +1471,41 @@ function elencoScelta(s){
   const riga=v=>{
     const p=v.p,m=matchupOf(p.t),posto=dove(v.n);
     const gara=m?`T${m.turno} ${m.home?'🏠':'✈️'} ${m.opp}`:aRiposo(p.t)?'squadra a riposo':partite&&p.t?'nessuna partita':'';
-    return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):conCroce(jerseyIcon(p.t,p.num),v.n)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
+    const via=netti.get(norm(v.n)),ceduto=via&&via.da===sq.name?'ceduto a '+via.a:''; // resta schierabile fino a fine giornata
+    return`<button class="sg-riga" data-scegli="${esc(v.n)}" aria-current="${v.scelto}">${p.s==='COACH'?coachIcon(p.t):conCroce(jerseyIcon(p.t,p.num),v.n)}<span class="sg-testo"><span class="sg-nome">${esc(v.n)}</span><span class="sg-det">${esc([(p.t||'').trim(),gara,ceduto].filter(Boolean).join(' · '))}</span></span>${v.scelto?'<span class="sg-tag qui">✓ Ora qui</span>':posto?`<span class="sg-tag">${posto}</span>`:''}</button>`;
   };
+  // chi è arrivato con uno scambio a giornata in corso non è tra le scelte: lo si dice
+  const[campo,i]=SG.slot.split(':'),ruoli=campo==='starters'?POS[+i].role:campo==='bench'?['CENTRI','ALI','GUARDIE']:['COACH'];
+  const arrivano=[...netti.values()].filter(v=>v.a===sq.name&&ruoli.includes((schedaDi(v.n)||v.p||{}).s)).map(v=>esc(v.n));
   return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
     const lista=voci.filter(v=>ruolo?v.p.s===ruolo:!SG_RUOLI.some(([r])=>r===v.p.s)).sort((a,b)=>byName(a.n,b.n)); // per cognome
+    return lista.length?`<div class="sg-ruolo">${titolo}</div>${lista.map(riga).join('')}`:'';
+  }).join('')+(arrivano.length?`<p class="sg-nota">Arrivati con uno scambio, schierabili dalla giornata ${S.giornata+1}: ${arrivano.join(', ')}</p>`:'');
+}
+// più giocatori insieme, per una proposta di scambio: scOffre dalla propria rosa, scChiede da quella dell'altro
+function elencoScambio(){
+  const lato=SG.multi,sq=S.teams[lato==='scOffre'?miaSquadra():ui.scA],rosa=S.rose[sq.name]||[],scelti=new Set(ui[lato].map(norm));
+  const riga=p=>{const si=scelti.has(norm(p.n));return`<button class="sg-riga" data-sc-gioc="${esc(p.n)}" aria-pressed="${si}">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sg-testo"><span class="sg-nome">${esc(p.n)}</span><span class="sg-det">${esc((p.t||'').trim())}</span></span>${si?'<span class="sg-tag qui">✓</span>':''}</button>`};
+  return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
+    const lista=rosa.filter(p=>ruolo?p.s===ruolo:!SG_RUOLI.some(([r])=>r===p.s)).sort((a,b)=>byName(a.n,b.n));
     return lista.length?`<div class="sg-ruolo">${titolo}</div>${lista.map(riga).join('')}`:'';
   }).join('');
 }
 function apriScelta(slot){
   const s=tendina(slot);if(!s||s.disabled)return;
-  SG.slot=slot;SG.html='';
+  SG.slot=slot;SG.multi='';SG.html='';
   $('#sceltaTitolo').textContent=titoloPosto(slot);
   $('#sceltaSotto').textContent=s.value?'Al posto di '+s.value:'Posto libero';
+  mostraScelta();
+}
+function apriSceltaScambio(lato){
+  const mia=miaSquadra();if(mia==null||!S.teams[ui.scA])return;
+  SG.multi=lato;SG.slot='';SG.html='';
+  $('#sceltaTitolo').textContent=lato==='scOffre'?'Cosa cedi':'Cosa ricevi da '+S.teams[ui.scA].name;
+  mostraScelta();
+}
+function mostraScelta(){
+  $('#sceltaPiede').hidden=!SG.multi;
   $('#scelta').hidden=false;document.body.style.overflow='hidden';
   if(!(history.state&&history.state.fantaScelta))history.pushState({fantaScelta:1},''); // il tasto indietro chiude l'elenco
   aggiornaScelta();
@@ -1458,6 +1515,14 @@ function apriScelta(slot){
 // se la pagina si ridisegna con l'elenco aperto (voti, formazioni, blocco del turno) l'elenco la segue
 function aggiornaScelta(){
   if($('#scelta').hidden)return;
+  if(SG.multi){
+    if(ui.tab!=='scambi'||miaSquadra()==null||!S.teams[ui.scA])return chiudiScelta();
+    const n=ui[SG.multi].length;
+    $('#sceltaSotto').textContent=n?n+(n===1?' giocatore scelto':' giocatori scelti'):'Tocca i giocatori';
+    const html=elencoScambio();if(html===SG.html)return;
+    const c=$('#sceltaCorpo'),y=c.scrollTop;c.innerHTML=html;c.scrollTop=y;SG.html=html;
+    return;
+  }
   const s=tendina(SG.slot);
   if(!s||s.disabled){chiudiScelta();toast('La formazione ora è bloccata');return}
   const html=elencoScelta(s);
@@ -1466,7 +1531,7 @@ function aggiornaScelta(){
 }
 function chiudiScelta(daIndietro){
   if($('#scelta').hidden)return;
-  $('#scelta').hidden=true;$('#sceltaCorpo').replaceChildren();
+  $('#scelta').hidden=true;$('#sceltaCorpo').replaceChildren();SG.multi='';
   document.body.style.overflow='';
   if(!daIndietro&&history.state&&history.state.fantaScelta){SG.indietro++;history.back()}
 }
@@ -1494,7 +1559,7 @@ function penalitaNuove(){ // le automatiche della giornata in corso che l'ammini
 /* ---------- notifiche sul telefono (solo sul sito) ---------- */
 const NOTIFICHE=window.FANTA&&window.FANTA.notifiche;
 let NOTIF='',notifMostra=false;
-const SCHEDE_AVVISO=['squadre','voti','classifica'];
+const SCHEDE_AVVISO=['squadre','voti','classifica','scambi'];
 function segnaNotificheNo(){try{localStorage.setItem('fantanba-notifiche-no','1')}catch(e){}}
 async function leggiNotifiche(){
   if(!NOTIFICHE)return;
@@ -1513,7 +1578,7 @@ function avvisoNotifiche(){
   if(!notifMostra)return'';
   const b=(...x)=>`<div class="row" style="margin-top:8px">${x.join('')}</div>`;
   const testo={
-    spente:'<b>Notifiche sul telefono</b><br>Un avviso quando si aprono le formazioni, un’ora prima di ogni turno, quando escono i voti, quando si chiude la giornata e per le notizie dei tuoi preferiti.'+b('<button class="primary" id="notifSi">Attiva notifiche</button>','<button id="notifNo">Non ora</button>'),
+    spente:'<b>Notifiche sul telefono</b><br>Un avviso quando si aprono le formazioni, un’ora prima di ogni turno, quando escono i voti, quando si chiude la giornata, per le proposte di scambio e per le notizie dei tuoi preferiti.'+b('<button class="primary" id="notifSi">Attiva notifiche</button>','<button id="notifNo">Non ora</button>'),
     attive:'Le notifiche sono attive su questo telefono.'+b('<button id="notifSpegni">Disattiva</button>','<button id="notifNo">Chiudi</button>'),
     bloccate:'Le notifiche di FantaNBA sono bloccate: riattivale nelle impostazioni del telefono, poi riapri l’app.'+b('<button id="notifNo">Ho capito</button>'),
     iphone:'<b>Notifiche su iPhone</b><br>Apri il sito in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Apri FantaNBA dalla nuova icona e attiva le notifiche.'+b('<button id="notifNo">Ho capito</button>')
@@ -1536,7 +1601,7 @@ function vaiDaAvviso(v){
     ui.newsVista='preferiti';ui.prefChi='';go('news');
     return apriNotizia(i<0?s:s.slice(0,i),i<0?'News NBA':s.slice(i+1));
   }
-  if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();go(v)}
+  if(SCHEDE_AVVISO.includes(v)){chiudiNotizia();if(v==='scambi')ui.scVista='proposte';go(v)}
 }
 window.addEventListener('fanta:vai',e=>vaiDaAvviso(e.detail));
 function avvisoPenalita(){
@@ -1913,8 +1978,9 @@ function viewRose(){
   const spent=r.reduce((a,x)=>a+(Number(x.p)||0),0);
   const cred=S.credits[t.name];
   const mod=AUTH.isOwner&&ui.editRose;
+  const netti=sospesi(),arrivo=x=>{const v=netti.get(norm(x.n));return v&&v.a===t.name?` · in formazione dalla giornata ${S.giornata+1}`:''};
   const body=SECS.map(([k,l])=>{const rows=r.map((x,ix)=>[x,ix]).filter(([x])=>x.s===k).sort((a,b)=>byName(a[0],b[0]));return rows.length?`<div class="grp eyebrow">${l}</div>`+rows.map(([x,ix])=>
-    mod&&ui.editP===ix?pForm(x,false):`<div class="slot"><div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}</div></div>
+    mod&&ui.editP===ix?pForm(x,false):`<div class="slot"><div style="min-width:0"><div class="nm">${x.s==='COACH'?coachIcon(x.t):jerseyIcon(x.t,x.num)}${esc(x.n)}</div><div class="det">${esc((x.t||'').trim())||'—'}${arrivo(x)}</div></div>
     <div class="row" style="flex-wrap:nowrap"><div class="pts num" style="font-size:16px">${x.p??''}</div>${mod?`<button data-editp="${ix}" aria-label="Modifica ${esc(x.n)}">Modifica</button>`:''}</div></div>`).join(''):''}).join('');
   const numOpen=ui.numMsg?' open':'';
   const numHtml=`<details class="card lineupBox"${numOpen}>
@@ -2020,7 +2086,7 @@ async function imgVoti(only,stretta,vivo){
   const cts=teams.map(i=>calcTeam(S.teams[i],vivo));
   const jerseyImgs={};
   await Promise.all(teams.map(async(ti,k)=>{
-    Object.assign(jerseyImgs,await jerseysFor(cts[k].rows,S.rose[S.teams[ti].name]||[]));
+    Object.assign(jerseyImgs,await jerseysFor(cts[k].rows,rosaGiornata(S.teams[ti].name)));
   }));
   const bh=cts.map(c=>44+(c.rows.every(r=>!r.name)?1:c.rows.length)*28+10);
   const rowsN=Math.ceil(teams.length/cols);
@@ -2167,7 +2233,7 @@ function badge(x,cx,topY,icon,label,stat,isCap,big){
 async function imgFormazione(ti){
   await fonts();
   const t=S.teams[ti],ct=calcTeam(t,true);
-  const roster=S.rose[t.name]||[];
+  const roster=rosaGiornata(t.name);
   const jerseyImgs=await jerseysFor(ct.rows,roster);
   const iconFor=r=>jerseyImgs[r.kind==='coach'?ckey(r.jt):jkey(r.jt,r.jn)];
   const roleOf=name=>{const rp=roster.find(x=>norm(x.n)===norm(name));return rp?({CENTRI:'C',ALI:'A',GUARDIE:'G'}[rp.s]||''):''};
@@ -2237,7 +2303,109 @@ function inLineup(team,name){
   const k=norm(name);
   return [...team.starters,team.coach,...team.bench].some(n=>norm(n)===k);
 }
+/* ---------- proposte di scambio tra utenti ---------- */
+// Si propone, si accetta e si rifiuta solo con le funzioni del database (sql/scambi.sql): è lui che
+// sposta i giocatori e manda le notifiche. Qui si mostrano le proposte fatte e ricevute
+const SCAMBI=window.FANTA&&window.FANTA.scambi;
+function miaSquadra(){const i=window.FANTA&&window.FANTA.team!=null?window.FANTA.team:MY_TEAM;return i!=null&&S.teams[i]?i:null}
+function inAttesaPerMe(){const i=miaSquadra();return i==null?[]:(PROP||[]).filter(x=>x.stato==='attesa'&&x.a===i)}
+function risposteNuove(){const i=miaSquadra();return i==null?[]:(PROP||[]).filter(x=>x.da===i&&!x.visto&&(x.stato==='accettata'||x.stato==='rifiutata'))}
+async function leggiScambi(){
+  if(!SCAMBI)return;
+  const giro=++propGiro;
+  let righe;try{righe=await SCAMBI.elenco()}catch(e){return}
+  if(giro!==propGiro)return; // ne è partita un'altra, più recente
+  const js=JSON.stringify(righe);if(js===propLette)return;
+  propLette=js;PROP=righe;render();
+}
+// in cima a ogni scheda: la proposta ricevuta resta finché non si risponde, la risposta finché non si tocca Ok
+function avvisoScambi(){
+  const gia=ui.tab==='scambi'&&!(AUTH.isOwner&&ui.scVista==='diretto'); // lì le proposte si vedono per intero
+  return(gia?'':inAttesaPerMe().map(x=>`<div class="warnbox sc-avviso"><b>${esc(x.da_nome)} ti ha inviato una proposta di scambio</b><button class="primary" data-sc-apri="${x.id}">Apri</button></div>`).join(''))
+    +risposteNuove().map(x=>`<div class="warnbox sc-avviso"><b>${esc(x.a_nome)} ha ${x.stato==='accettata'?'accettato':'rifiutato'} la tua proposta</b><button data-sc-visto="${x.id}">Ok</button></div>`).join('');
+}
+const SC_RUOLO={COACH:'Allenatore',CENTRI:'Centro',ALI:'Ala',GUARDIE:'Guardia'};
+const SC_ESITO={accettata:'Accettata',rifiutata:'Rifiutata',ritirata:'Ritirata',annullata:'Annullata: un giocatore ha cambiato rosa'};
+const scQuando=d=>d?new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'}):'';
+function scGiocatore(p,togli){
+  return`<div class="sc-g">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sc-n">${esc(p.n)}<small>${esc([(p.t||'').trim(),SC_RUOLO[p.s]].filter(Boolean).join(' · '))}</small></span>${togli?`<button data-sc-togli="${togli}" data-nome="${esc(p.n)}" aria-label="Togli ${esc(p.n)}">✕</button>`:''}</div>`;
+}
+function scLati(x,mia){ // sempre dal punto di vista di chi guarda
+  const ricevuta=x.a===mia,ricevo=ricevuta?x.offre:x.chiede,cedo=ricevuta?x.chiede:x.offre;
+  return`<div class="sc-lati"><div><div class="eyebrow">Ricevi</div>${(ricevo||[]).map(p=>scGiocatore(p)).join('')}</div><div><div class="eyebrow">Cedi</div>${(cedo||[]).map(p=>scGiocatore(p)).join('')}</div></div>`;
+}
+function scRicevuta(x,mia){
+  const fermo=propInCorso?'disabled':'';
+  return`<section class="card sc-ricevuta"><h2>${esc(x.da_nome)} ti ha inviato una proposta di scambio</h2>
+    <p class="sub">${scQuando(x.creata)}</p>${scLati(x,mia)}
+    ${giornataAperta()?`<div class="warnbox">La giornata ${S.giornata} è in corso: se accetti, i giocatori scambiati si schierano dalla giornata ${S.giornata+1}. Per la ${S.giornata} restano dov'erano.</div>`:''}
+    ${ui.scConferma===x.id?`<p class="sc-chiedi">Confermi? Lo scambio è immediato.</p><div class="row"><button class="primary grow" data-sc-si="${x.id}" ${fermo}>Sì, accetta</button><button class="grow" data-sc-no="1" ${fermo}>Annulla</button></div>`
+      :`<div class="row" style="margin-top:12px"><button class="primary grow" data-sc-accetta="${x.id}" ${fermo}>Accetta</button><button class="danger grow" data-sc-rifiuta="${x.id}" ${fermo}>Rifiuta</button></div>`}
+  </section>`;
+}
+function scNuova(mia){
+  const chi=ui.scA!==mia&&S.teams[ui.scA]?ui.scA:null;
+  let corpo='';
+  if(chi!=null){
+    const scelti=(lato,sq)=>ui[lato].map(n=>(S.rose[sq]||[]).find(p=>norm(p.n)===norm(n))).filter(Boolean);
+    const offro=scelti('scOffre',S.teams[mia].name),chiedo=scelti('scChiede',S.teams[chi].name);
+    const lato=(k,titolo,lista)=>`<div><div class="eyebrow">${titolo}</div>${lista.map(p=>scGiocatore(p,k)).join('')}<button class="sc-scegli" data-sc-scegli="${k}">+ Scegli</button></div>`;
+    corpo=`<div class="sc-lati">${lato('scOffre','Cedi',offro)}${lato('scChiede','Ricevi da '+esc(S.teams[chi].name),chiedo)}</div>
+      <div class="row" style="margin-top:12px"><button class="primary grow" id="scInvia" ${offro.length&&chiedo.length&&!propInCorso?'':'disabled'}>Invia proposta</button></div>`;
+  }
+  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Scegli la squadra a cui farla, poi i giocatori.</p>
+    <div class="chips" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div>${corpo}</section>`;
+}
+function scStoria(x,mia){
+  const ricevuta=x.a===mia,altra=ricevuta?x.da_nome:x.a_nome,nomi=l=>(l||[]).map(p=>p.n).join(', ');
+  return`<div class="hist"><b>${ricevuta?'Da':'A'} ${esc(altra)}</b> · ${SC_ESITO[x.stato]||esc(x.stato)}<div class="det">Per te: ${esc(nomi(ricevuta?x.offre:x.chiede))} · Per ${esc(altra)}: ${esc(nomi(ricevuta?x.chiede:x.offre))} · ${scQuando(x.risposta||x.creata)}</div></div>`;
+}
+function viewProposte(){
+  const mia=miaSquadra(),solo=t=>`<section class="card"><h2>Scambi</h2><p class="sub">${t}</p></section>`;
+  if(!SCAMBI)return solo('Le proposte di scambio funzionano sul sito della lega.');
+  if(mia==null)return solo('Il tuo accesso non è collegato a una squadra.');
+  if(PROP==null)return solo('Carico le proposte…');
+  const inviate=PROP.filter(x=>x.stato==='attesa'&&x.da===mia),chiuse=PROP.filter(x=>x.stato!=='attesa').slice(0,20);
+  return inAttesaPerMe().map(x=>scRicevuta(x,mia)).join('')+scNuova(mia)
+    +inviate.map(x=>`<section class="card"><h2>In attesa di ${esc(x.a_nome)}</h2><p class="sub">Inviata il ${scQuando(x.creata)}</p>${scLati(x,mia)}<div class="row" style="margin-top:10px"><button class="ghost" data-sc-ritira="${x.id}" ${propInCorso?'disabled':''}>Ritira proposta</button></div></section>`).join('')
+    +(chiuse.length?`<section class="card"><h2>Storico</h2>${chiuse.map(x=>scStoria(x,mia)).join('')}</section>`:'');
+}
+const scErrore=e=>e&&e.code==='P0001'?e.message.charAt(0).toUpperCase()+e.message.slice(1):'Non riesco a collegarmi, riprova';
+async function scFai(azione,fatto){ // una alla volta: due tocchi non fanno due proposte
+  if(propInCorso)return;
+  propInCorso=true;render();
+  try{fatto(await azione())}catch(e){toast(scErrore(e))}
+  propInCorso=false;propLette='';render();
+  await leggiScambi();
+}
+function scInvia(){
+  const mia=miaSquadra(),a=ui.scA;if(mia==null||!S.teams[a])return;
+  const sue=(lato,sq)=>ui[lato].filter(n=>(S.rose[sq]||[]).some(p=>norm(p.n)===norm(n)));
+  const offre=sue('scOffre',S.teams[mia].name),chiede=sue('scChiede',S.teams[a].name);
+  if(!offre.length||!chiede.length)return toast('Scegli almeno un giocatore da dare e uno da ricevere');
+  return scFai(()=>SCAMBI.proponi(a,offre,chiede),()=>{ui.scOffre=[];ui.scChiede=[];ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
+}
+function scRispondi(id,si){
+  return scFai(()=>SCAMBI.rispondi(id,si),esito=>{ui.scConferma=null;toast({accettata:'Scambio eseguito',rifiutata:'Proposta rifiutata',ritirata:'La proposta era stata ritirata',annullata:'Proposta non più valida: un giocatore ha cambiato rosa'}[esito]||'Fatto')});
+}
+function scRitira(id){return scFai(()=>SCAMBI.ritira(id),esito=>toast(esito==='ritirata'?'Proposta ritirata':'Ormai non si può ritirare: '+String(SC_ESITO[esito]||esito).toLowerCase()))}
+async function scVisto(id){
+  const x=(PROP||[]).find(y=>y.id===id);if(x){x.visto=true;render()}
+  try{await SCAMBI.visto(id)}catch(e){}
+}
+function scScegli(nome){
+  if(!SG.multi)return;
+  const l=ui[SG.multi],i=l.findIndex(n=>norm(n)===norm(nome));
+  if(i>=0)l.splice(i,1);else l.push(nome);
+  render(); // ridisegna la pagina e, con lei, l'elenco aperto
+}
 function viewScambi(){
+  if(!AUTH.isOwner)return viewProposte();
+  const n=inAttesaPerMe().length;
+  return`<div class="chips" role="group" aria-label="Tipo di scambio">${[['proposte','Proposte'+(n?' ('+n+')':'')],['diretto','Scambio diretto']].map(([v,l])=>`<button class="chip" data-scvista="${v}" aria-pressed="${ui.scVista===v}">${l}</button>`).join('')}</div>`
+    +(ui.scVista==='diretto'?viewScambioDiretto():viewProposte());
+}
+function viewScambioDiretto(){
   const names=S.teams.map(x=>x.name);
   let{teamA:ta,teamB:tb}=ui.trade;
   // stessa impostazione della scheda Rose: per ruolo e cognome, con maglia, squadra NBA e prezzo.
@@ -2260,6 +2428,7 @@ function viewScambi(){
   return `<section class="card">
     <h2>Scambio tra squadre</h2>
     <p class="sub">Seleziona chi cede ciascuna squadra. I giocatori passano nell'altra rosa con il loro prezzo. I crediti residui non cambiano: aggiornali a mano nella scheda Rose se serve.</p>
+    ${giornataAperta()?`<div class="warnbox">La giornata ${S.giornata} è in corso: chi scambi resta per questa giornata alla squadra che lo cede, nella nuova si schiera dalla ${S.giornata+1}.</div>`:''}
     <div class="row">
       <select id="teamA" aria-label="Prima squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===ta?'selected':''} ${i===tb?'disabled':''}>${esc(n)}</option>`).join('')}</select>
       <select id="teamB" aria-label="Seconda squadra" class="grow">${names.map((n,i)=>`<option value="${i}" ${i===tb?'selected':''} ${i===ta?'disabled':''}>${esc(n)}</option>`).join('')}</select>
@@ -2610,7 +2779,8 @@ const PG_COL=['MIN','PT','RIM','AST','REC','STO','PP','FAL','TIRI','3PT','TL','+
 // la rosa di chi sta usando l'app (senza gli allenatori), per colorarne i giocatori
 function pgMiei(){
   const i=window.FANTA&&window.FANTA.team!=null?window.FANTA.team:MY_TEAM,t=i!=null&&S.teams[i];
-  return new Set(((t&&S.rose&&S.rose[t.name])||[]).filter(p=>p.s!=='COACH').map(p=>faKey(p.n)));
+  // quelli in rosa adesso e, se c'è stato uno scambio a giornata in corso, anche chi si schiera fino a fine giornata
+  return new Set((t&&S.rose?[...(S.rose[t.name]||[]),...rosaGiornata(t.name)]:[]).filter(p=>p.s!=='COACH').map(p=>faKey(p.n)));
 }
 function pgTabella(id,s,i,stato,miei){
   // il nome apre la scheda del giocatore (medie e game log)
@@ -3066,6 +3236,8 @@ function viewAltro(){
 
 function render(){
   if(!AUTH.isOwner&&SOLO_ADMIN.includes(ui.tab))ui.tab='voti';
+  if(!Array.isArray(ui.scOffre))ui.scOffre=[];
+  if(!Array.isArray(ui.scChiede))ui.scChiede=[];
   ricordaVista();
   fixTeamCodes();
   ensureRosterFreeze();
@@ -3076,7 +3248,7 @@ function render(){
   const refocusId=fe&&(fe.id==='injuryFilter'||fe.id==='faFilter'||fe.id==='newsFilter'||fe.id==='prefFilter')?fe.id:null;
   const caret=refocusId&&fe.selectionStart!=null?fe.selectionStart:null;
   const punto=puntoLista();
-  $('#view').innerHTML=avvisoNotifiche()+avvisoPenalita()+v;
+  $('#view').innerHTML=avvisoScambi()+avvisoNotifiche()+avvisoPenalita()+v;
   disegnaCampana();
   applyReadOnlyUI();
   preparaScelte();
@@ -3099,7 +3271,7 @@ function render(){
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){if(tab==='news'){ARCH.chiave=null;const box=document.getElementById('nscroll');if(box)box.scrollTop=0}ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='partite')pgCarica();else pgFerma()}
+function go(tab){if(tab==='news'){ARCH.chiave=null;const box=document.getElementById('nscroll');if(box)box.scrollTop=0}ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='scambi'){ui.scConferma=null;leggiScambi()}if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
@@ -3109,7 +3281,20 @@ document.addEventListener('click',async e=>{
   }
   if(b.dataset.apriScelta!==undefined)return apriScelta(b.dataset.apriScelta);
   if(b.dataset.scegli!==undefined)return scegliGiocatore(b.dataset.scegli);
-  if(b.id==='sceltaChiudi'||b.id==='sceltaVelo')return chiudiScelta();
+  if(b.id==='sceltaChiudi'||b.id==='sceltaVelo'||b.id==='sceltaFatto')return chiudiScelta();
+  if(b.dataset.scScegli!==undefined)return apriSceltaScambio(b.dataset.scScegli);
+  if(b.dataset.scGioc!==undefined)return scScegli(b.dataset.scGioc);
+  if(b.dataset.scA!==undefined){const i=+b.dataset.scA;if(ui.scA!==i){ui.scA=i;ui.scChiede=[]}return render()}
+  if(b.dataset.scTogli!==undefined){const l=ui[b.dataset.scTogli],i=l.findIndex(n=>norm(n)===norm(b.dataset.nome));if(i>=0)l.splice(i,1);return render()}
+  if(b.dataset.scvista!==undefined){ui.scVista=b.dataset.scvista;ui.scConferma=null;return render()}
+  if(b.dataset.scApri!==undefined){ui.scVista='proposte';return go('scambi')}
+  if(b.dataset.scVisto!==undefined)return scVisto(+b.dataset.scVisto);
+  if(b.dataset.scAccetta!==undefined){ui.scConferma=+b.dataset.scAccetta;return render()}
+  if(b.dataset.scNo!==undefined){ui.scConferma=null;return render()}
+  if(b.dataset.scSi!==undefined)return scRispondi(+b.dataset.scSi,true);
+  if(b.dataset.scRifiuta!==undefined)return scRispondi(+b.dataset.scRifiuta,false);
+  if(b.dataset.scRitira!==undefined)return scRitira(+b.dataset.scRitira);
+  if(b.id==='scInvia')return scInvia();
   if(b.dataset.tab){if(b.dataset.tab==='partite'&&ui.tab==='partite')PG.giorno='';return go(b.dataset.tab)} // ritoccando «Partite» si torna a stanotte
   if(b.dataset.giorno!==undefined)return pgScegli(b.dataset.giorno);
   if(b.dataset.gara!==undefined)return pgApri(b.dataset.gara);
@@ -3197,7 +3382,11 @@ document.addEventListener('click',async e=>{
       const rec={n:nm,t:$('#rp-t').value.trim().toUpperCase(),r:SECS.find(s=>s[0]===$('#rp-s').value)[2],p:$('#rp-p').value===''?'':Number($('#rp-p').value),s:$('#rp-s').value};
       if(ui.editP==='new')arr.push(rec);
       else{const old=arr[ui.editP].n;arr[ui.editP]=rec;
-        if(norm(old)!==norm(nm)){const ren=n=>norm(n)===norm(old)?nm:n;team.starters=team.starters.map(ren);team.bench=team.bench.map(ren);if(team.rif){team.rif.starters=team.rif.starters.map(ren);team.rif.bench=team.rif.bench.map(ren)}if(norm(team.coach)===norm(old))team.coach=nm}}
+        if(norm(old)!==norm(nm)){
+          const ren=n=>norm(n)===norm(old)?nm:n,rinomina=t=>{t.starters=t.starters.map(ren);t.bench=t.bench.map(ren);if(t.rif){t.rif.starters=t.rif.starters.map(ren);t.rif.bench=t.rif.bench.map(ren)}if(norm(t.coach)===norm(old))t.coach=nm};
+          const via=sospesi().get(norm(old)),prima=via&&S.teams.find(x=>x.name===via.da); // scambiato a giornata in corso: è ancora nella formazione di chi l'ha ceduto
+          rinomina(team);if(prima&&prima!==team)rinomina(prima);
+          (S.passaggi||[]).forEach(x=>{if(norm(x.n)===norm(old)){x.n=nm;if(x.p)x.p.n=nm}})}}
       ui.editP=null;save();render();toast('Rosa aggiornata');return}
     case 'delP':{const team=S.teams[ui.teamR];S.rose[team.name].splice(ui.editP,1);ui.editP=null;save();render();toast('Giocatore eliminato');return}
     case 'addBox':{const ta=$('#paste');addFromText(ta.value);ui.paste='';render();return}
@@ -3210,7 +3399,8 @@ document.addEventListener('click',async e=>{
       S.undo={giornata:S.giornata,standings:clone(S.standings),box:S.box,gameResults:clone(S.gameResults||{}),coach:S.teams.map(t=>t.coachPts),histLen:(S.history||[]).length,formazioni:S.teams.map(t=>({starters:t.starters.slice(),bench:t.bench.slice(),coach:t.coach,captain:t.captain??0,rif:t.rif||null,recuperata:t.recuperata||null,recuperataDa:t.recuperataDa||null}))};
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
-      S.giornata++;calEntry(S.giornata).apertura=new Date().toISOString();S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
+      S.giornata++;calEntry(S.giornata).apertura=new Date().toISOString();
+      S.passaggi=(S.passaggi||[]).filter(x=>x.g>=S.giornata-1); // quelli della giornata appena chiusa servono ad «Annulla chiusura»S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
       ui.edit=false;ui.confirm=false;ui.avvisoChiusura='';ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
     case 'undoBtn':{
       const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
@@ -3244,17 +3434,22 @@ document.addEventListener('click',async e=>{
       const outB=idxB.map(i=>rB.splice(i,1)[0]);
       outA.forEach(p=>rB.push(p));
       outB.forEach(p=>rA.push(p));
-      const warn=[];
-      outA.forEach(p=>{if(inLineup(teamA,p.n))warn.push(p.n)});
-      outB.forEach(p=>{if(inLineup(teamB,p.n))warn.push(p.n)});
-      S.lastTrade={teamAName:teamA.name,teamBName:teamB.name,prevA,prevB};
+      const aperta=giornataAperta(),id='a'+Date.now();
+      S.passaggi=(S.passaggi||[]).filter(x=>x.g>=S.giornata-1).concat([[outA,teamA,teamB],[outB,teamB,teamA]].flatMap(([l,da,a])=>l.map(p=>({id,g:S.giornata,ap:aperta,n:p.n,da:da.name,a:a.name,p:clone(p)}))));
+      const warn=[]; // a giornata aperta nessuno va sostituito: per questa giornata resta dov'è
+      if(!aperta){
+        outA.forEach(p=>{if(inLineup(teamA,p.n))warn.push(p.n)});
+        outB.forEach(p=>{if(inLineup(teamB,p.n))warn.push(p.n)});
+      }
+      S.lastTrade={teamAName:teamA.name,teamBName:teamB.name,prevA,prevB,id};
       ui.trade.selA=new Set();ui.trade.selB=new Set();ui.trade.warn=warn;
       save();render();
-      toast(`Scambio eseguito: ${outA.length} ${outA.length===1?'giocatore':'giocatori'} a ${teamB.name}, ${outB.length} a ${teamA.name}.`);
+      toast(`Scambio eseguito: ${outA.length} ${outA.length===1?'giocatore':'giocatori'} a ${teamB.name}, ${outB.length} a ${teamA.name}.${aperta?` In formazione dalla giornata ${S.giornata+1}.`:''}`);
       return}
     case 'undoTrade':{
       const lt=S.lastTrade;if(!lt)return;
       S.rose[lt.teamAName]=lt.prevA;S.rose[lt.teamBName]=lt.prevB;
+      if(lt.id)S.passaggi=(S.passaggi||[]).filter(x=>x.id!==lt.id);
       S.lastTrade=null;ui.trade.warn=[];save();render();toast('Scambio annullato');return}
     case 'applyLineups':{
       const txt=$('#lineupPaste').value;
@@ -3449,7 +3644,7 @@ document.addEventListener('change',e=>{
   }
 });
 /* se arriva una nuova versione mentre la pagina è aperta, si riparte da dove si era */
-const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','prefChi','prefPiu','faFilter','faRole'];
+const HOT_KEYS=['tab','team','teamR','paste','lineupPaste','injuryPaste','numPaste','injuryFilter','newsFilter','newsVista','prefFilter','prefChi','prefPiu','faFilter','faRole','scVista','scA','scOffre','scChiede'];
 try{window.claude?.hot?.snapshot(()=>Object.fromEntries(HOT_KEYS.map(k=>[k,ui[k]])))}catch(e){}
 function start(saved){
   HOT_KEYS.forEach(k=>{if(saved&&saved[k]!==undefined)ui[k]=saved[k]});
@@ -3461,11 +3656,13 @@ function start(saved){
     myTeamJumped=true; // la squadra che si stava guardando non viene sostituita dalla propria
   }
   if(SCHEDE_AVVISO.includes(window.FANTA_VAI))ui.tab=window.FANTA_VAI;
+  if(window.FANTA_VAI==='scambi')ui.scVista='proposte';
   indexBox();crAllineaReport();crCalcola();render();
   crLeggi();
   bootCloud();
   leggiNotifiche();
   leggiPreferiti();
+  if(SCAMBI){leggiScambi();SCAMBI.ascolta(leggiScambi)}
   if(ui.tab==='partite')pgCarica();
   if(String(window.FANTA_VAI||'').startsWith('news:'))vaiDaAvviso(window.FANTA_VAI);
 }
@@ -3478,8 +3675,8 @@ setInterval(()=>{
   if(ui.tab==='squadre'||ui.tab==='calendario')render();
 },30000);
 // le croci della condizione fisica: ogni minuto, e appena si torna sull'app
-setInterval(()=>{if(document.visibilityState==='visible')crLeggi()},60000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')crLeggi()});
+setInterval(()=>{if(document.visibilityState==='visible'){crLeggi();leggiScambi()}},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){crLeggi();leggiScambi()}});
 
 /* ---------- cloud: identità amministratore + dati condivisi in tempo reale ---------- */
 async function bootCloud(){
@@ -3512,6 +3709,8 @@ async function bootCloud(){
       const remote=clone(snap.data());
       if(!remote||!remote.teams||remote.teams.length!==8)return;
       const mioFa=S.fa;
+      // uno scambio ha cambiato le rose: le scelte fatte per posizione (scambio diretto, giocatore in modifica) non valgono più
+      if((remote.nScambi||0)!==(S.nScambi||0)){ui.trade.selA=new Set();ui.trade.selB=new Set();ui.trade.warn=[];ui.editP=null}
       S=remote;
       S.fa=REAL_IS_OWNER?mioFa:clone(FA_REMOTE||{});faState(S);
       S.teams.forEach(migrateTeam);

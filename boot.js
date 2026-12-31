@@ -50,7 +50,7 @@ async function setDoc(path,data){
   if(prima&&!prima.pending&&uguali(prima.data,nuovo))return;
   const mio={data:nuovo,at:prima?prima.at:'',mine:true,pending:true};
   cache.set(path,mio);segna(path,mio.at);notify(path,false);
-  const{data:riga,error}=await sb.from('docs').upsert({path,data:nuovo,writer:CLIENT+':'+(++seq)},{onConflict:'path'}).select('updated_at').single();
+  const{data:riga,error}=await sb.from('docs').upsert({path,data:nuovo,writer:CLIENT+':'+(++seq)},{onConflict:'path'}).select('updated_at,writer').single();
   if(error){
     if(cache.get(path)===mio){prima?cache.set(path,prima):cache.delete(path);notify(path,false)}
     if(error.code==='42501')segna(path,null); // rifiutato dalle regole: non va ritentato
@@ -59,6 +59,15 @@ async function setDoc(path,data){
   const ora=cache.get(path);
   if(ora===mio){mio.at=riga.updated_at;mio.pending=false;segna(path,null)}
   else if(ora&&!ora.mine&&ora.at<riga.updated_at){cache.set(path,{data:nuovo,at:riga.updated_at,mine:true});notify(path,true);segna(path,null)}
+  // il database ha rimesso sopra a quello che ho mandato gli scambi accettati nel frattempo: si rilegge
+  if(String(riga.writer||'').startsWith('scambio:'))await rileggi(path);
+}
+async function rileggi(path){
+  const{data:r,error}=await sb.from('docs').select('path,data,writer,updated_at').eq('path',path).single();
+  if(error||!r)return;
+  const e=cache.get(path);
+  if(e&&(e.pending||e.at>r.updated_at))return; // nel frattempo ho scritto ancora, o è arrivato di più nuovo
+  cache.set(path,{data:r.data,at:r.updated_at,mine:false});segna(path,null);notify(path,true);
 }
 async function delDoc(path){
   const{error}=await sb.from('docs').delete().eq('path',path);
@@ -275,6 +284,16 @@ const PREFERITI={
     return data||[];
   },
 };
+/* ---------- proposte di scambio: ognuno legge le sue; si scrive solo con le funzioni del database ---------- */
+async function chiama(funzione,argomenti){const{data,error}=await sb.rpc(funzione,argomenti);if(error)throw error;return data}
+const SCAMBI={
+  async elenco(){const{data,error}=await sb.from('scambi').select('*').order('id',{ascending:false}).limit(60);if(error)throw error;return data},
+  proponi:(a,offre,chiede)=>chiama('proponi_scambio',{p_a:a,p_offre:offre,p_chiede:chiede}),
+  async rispondi(id,accetta){const esito=await chiama('rispondi_scambio',{p_id:id,p_accetta:accetta});await aggiorna();return esito}, // rose subito aggiornate
+  ritira:id=>chiama('ritira_scambio',{p_id:id}),
+  visto:id=>chiama('visto_scambio',{p_id:id}),
+  ascolta(cambiate){sb.channel('scambi').on('postgres_changes',{event:'*',schema:'public',table:'scambi'},()=>cambiate()).subscribe(stato=>{if(stato==='SUBSCRIBED')cambiate()})},
+};
 /* ---------- partite NBA: le legge il server (funzione «partite») da ESPN ---------- */
 const PARTITE=async corpo=>{
   const{data,error}=await sb.functions.invoke('partite',{body:corpo});
@@ -287,7 +306,7 @@ async function apriApp(){
   const{rose,credits,...resto}=stato;
   window.FANTA_DATA={seed:{...resto,fa},rose:rose||{},credits:credits||{}};
   window.FANTA_INJ=clone((cache.get('league/infortuni')||{}).data)||null;
-  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI,partite:PARTITE,salute:SALUTE};
+  window.FANTA={email,team:me.team,isAdmin:!!me.is_admin,signOut:esci,utenti,notifiche:NOTIFICHE,preferiti:PREFERITI,partite:PARTITE,salute:SALUTE,scambi:SCAMBI};
   // vale il dato online; si tiene quello del dispositivo solo se l'amministratore ha modifiche non ancora inviate
   let locale=null;try{locale=JSON.parse(lsGet(KEY))}catch(e){}
   const p=pendenti();
