@@ -1269,7 +1269,7 @@ function detailLine(r){
   if(r.kind==='coach')return '';
   if(c.status==='dnp')return '<span class="tag-bad">Non è sceso in campo</span>';
   if(c.attesa)return '<span class="det">Non ancora entrato</span>';
-  if(c.status==='missing')return aRiposo(squadraDi(r.name))?'':'<span class="tag-bad">Non trovato nel boxscore</span>';
+  if(c.status==='missing')return ''; // chi non è ancora in un boxscore non ha scritte sulla scheda
   const p=c.p;
   let s=`${p.pts} pt · ${p.reb} rb · ${p.ast} as · ${p.stl} st · ${p.blk} bl · ${p.tov} pp · ${p.pf} f`;
   if(c.foul)s+=' · <span class="tag-bad">6 falli −5</span>';
