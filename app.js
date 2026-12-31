@@ -2383,7 +2383,7 @@ function scNuova(mia){
       <div class="row" style="margin-top:12px"><button class="primary grow" id="scInvia" ${pari&&!corto&&!propInCorso?'':'disabled'}>Invia proposta</button></div>`;
   }
   return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Scegli la squadra, poi i giocatori: stesso numero da una parte e dall'altra per ogni ruolo.</p>
-    <div class="chips" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div>${corpo}</section>`;
+    <div class="chips sc-squadre" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div>${corpo}</section>`;
 }
 function scStoria(x,mia){
   const ricevuta=x.a===mia,altra=ricevuta?x.da_nome:x.a_nome,cr=Math.abs(x.crediti||0),pago=scPago(x,mia);
@@ -2434,7 +2434,7 @@ function scScegli(nome){
 function viewScambi(){
   if(!AUTH.isOwner)return viewProposte();
   const n=inAttesaPerMe().length;
-  return`<div class="chips" role="group" aria-label="Tipo di scambio">${[['proposte','Proposte'+(n?' ('+n+')':'')],['diretto','Scambio diretto']].map(([v,l])=>`<button class="chip" data-scvista="${v}" aria-pressed="${ui.scVista===v}">${l}</button>`).join('')}</div>`
+  return`<div class="chips" role="group" aria-label="Tipo di scambio">${[['proposte','Proponi scambio'+(n?' ('+n+')':'')],['diretto','Scambio diretto']].map(([v,l])=>`<button class="chip" data-scvista="${v}" aria-pressed="${ui.scVista===v}">${l}</button>`).join('')}</div>`
     +(ui.scVista==='diretto'?viewScambioDiretto():viewProposte());
 }
 function viewScambioDiretto(){
@@ -3303,7 +3303,7 @@ function render(){
     if(el){el.focus();if(caret!=null)try{el.setSelectionRange(caret,caret)}catch(e){}}
   }
 }
-function go(tab){if(tab==='news'){ARCH.chiave=null;const box=document.getElementById('nscroll');if(box)box.scrollTop=0}ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='scambi'){ui.scConferma=null;leggiScambi()}if(tab==='partite')pgCarica();else pgFerma()}
+function go(tab){if(tab==='news'){ARCH.chiave=null;const box=document.getElementById('nscroll');if(box)box.scrollTop=0}ui.tab=tab;ui.confirm=false;ui.confirmReset=false;ui.delFoto=null;ui.auto=null;if(tab==='scambi')ui.scVista='proposte';lvFerma();render();window.scrollTo(0,0);if(tab==='news')leggiPreferiti();if(tab==='scambi'){ui.scConferma=null;leggiScambi()}if(tab==='partite')pgCarica();else pgFerma()}
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',async e=>{
