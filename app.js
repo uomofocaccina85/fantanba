@@ -1779,6 +1779,8 @@ const SALUTE=window.FANTA&&window.FANTA.salute; // le notizie salvate nel databa
 let INF=(typeof INJ_LIVE==='object'&&INJ_LIVE)||null; // l'ultimo injury report del server
 let SEGNALI=new Map(),crFirma='';
 const crNotizie=new Map(); // id -> notizia degli ultimi tre giorni
+// theScore non è più una fonte: le sue notizie già salvate restano nel database ma non si usano
+function daMostrare(x){return x.f!=='ts'}
 function crSvg(s){
   return`<span class="croce c-${s.c}" role="img" aria-label="${s.et}" title="${s.et}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7.7" fill="#fff"/><path d="M6.1 2.5h3.8v3.6h3.6v3.8H9.9v3.6H6.1V9.9H2.5V6.1h3.6z" fill="${CR_COL[s.c]}" stroke="rgba(0,0,0,.3)" stroke-width=".5"/></svg></span>`;
 }
@@ -1816,7 +1818,7 @@ async function crLeggi(){ // le notizie nuove (la prima volta: tutte quelle degl
     try{
       const limite=Date.now()-CR_FINESTRA*36e5,dal=Math.max(limite,crLetto?crLetto-3*36e5:0);
       const righe=await SALUTE.notizie(new Date(dal).toISOString());
-      (righe||[]).forEach(x=>{crNotizie.set(x.id,x);crLetto=Math.max(crLetto,Date.parse(x.t)||0)});
+      (righe||[]).filter(daMostrare).forEach(x=>{crNotizie.set(x.id,x);crLetto=Math.max(crLetto,Date.parse(x.t)||0)});
       crNotizie.forEach((x,id)=>{if(Date.parse(x.t)<limite)crNotizie.delete(id)});
     }catch(e){} // senza rete restano le croci di prima
     crInCorso=false;
@@ -2303,7 +2305,7 @@ function viewInfortuni(){
     ${S.injuries.length?(filtered.length?groupsHtml:'<p class="sub">Nessun risultato per questa ricerca.</p>'):'<p class="sub">Nessun dato caricato.</p>'}
   </section>`;
 }
-/* ---------- news NBA: il server legge NBC Sports, theScore e RotoWire ogni minuto e scrive league/news ---------- */
+/* ---------- news NBA: il server legge NBC Sports e RotoWire ogni minuto e scrive league/news ---------- */
 let NEWS=null,newsAltro='';
 const NEWS_TIPI={Injury:'Infortunio',Transaction:'Mercato'};
 function quandoNews(iso){
@@ -2429,7 +2431,7 @@ function filaPreferiti(){
 const scelti=()=>ui.prefChi&&PREF.has(ui.prefChi)?new Map([[ui.prefChi,PREF.get(ui.prefChi)]]):PREF;
 function notiziePreferite(){
   const chi=scelti(),tutte=new Map();
-  if(ARCH.chiave===chiaveArchivio())ARCH.righe.forEach(x=>tutte.set(idNotizia(x),x));
+  if(ARCH.chiave===chiaveArchivio())ARCH.righe.filter(daMostrare).forEach(x=>tutte.set(idNotizia(x),x));
   // le ultime arrivate (league/news) vincono su quelle dell'archivio; quelle più vecchie del punto
   // in cui è arrivato l'archivio aspettano il loro turno, così non restano buchi
   const limite=ARCH.chiave===chiaveArchivio()&&!ARCH.fine&&ARCH.cursore?new Date(ARCH.cursore.t):null;
@@ -3531,7 +3533,7 @@ async function bootCloud(){
   try{
     db.collection('league').onSnapshot(qs=>{
       const nd=qs.docs.find(d=>d.id==='news'&&d.exists),news=nd?nd.data():null;
-      if(news&&(!NEWS||news.at!==NEWS.at)){NEWS=news;if(ui.tab==='news')render();crLeggi()}
+      if(news&&(!NEWS||news.at!==NEWS.at)){NEWS={...news,items:(news.items||[]).filter(daMostrare)};if(ui.tab==='news')render();crLeggi()}
       const altro=JSON.stringify(qs.docs.filter(d=>d.id!=='news').map(d=>[d.id,d.data()]));
       if(altro===newsAltro)return; // sono cambiate solo le news
       newsAltro=altro;
