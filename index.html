@@ -264,8 +264,12 @@ button.pg-nome{border:0;background:none;padding:0;min-height:0;border-radius:0;c
 .pg-tab{overflow-x:auto}
 .pg-tab table{border-collapse:collapse;min-width:100%;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pg-tab th,.pg-tab td{padding:6px 7px;text-align:right;border-bottom:1px solid var(--line)}
-.pg-tab tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:14px;max-width:132px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.pg-tab tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding-left:14px;max-width:148px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .pg-tab thead th{font-size:10.5px;font-weight:700;color:var(--muted)}
+.pg-chi{display:flex;align-items:center;gap:5px;max-width:127px} /* nome e ruolo sulla stessa riga: si accorcia il nome */
+.pg-chi .pg-nome{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pg-tab th .pg-chi button.pg-nome{width:auto}
+.pg-ruolo{flex:none;color:var(--muted);font-size:11px;font-weight:400}
 .pg-tab tbody td:nth-child(3),.pg-tab tfoot td:nth-child(3){font-weight:800}
 .pg-tab .pg-sep>th,.pg-tab .pg-sep>td{font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--muted);padding-top:10px}
 .pg-tab tfoot th,.pg-tab tfoot td{font-weight:700;border-bottom:0}
@@ -436,7 +440,7 @@ body.readonly label[for=csvFile]{opacity:.4;pointer-events:none}
   <p class="sub" id="gateHint" hidden>Meglio aprire il sito in Safari o Chrome, non dentro WhatsApp: così il telefono ricorda la password.</p>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=d50da9baeb"></script>
-<script src="boot.js?v=d50da9baeb"></script>
+<script src="config.js?v=94102902f9"></script>
+<script src="boot.js?v=94102902f9"></script>
 </body>
 </html>

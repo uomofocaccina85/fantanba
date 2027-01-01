@@ -2832,9 +2832,9 @@ function pgMiei(){
 }
 function pgTabella(id,s,i,stato,miei){
   // il nome apre la scheda del giocatore (medie e game log)
-  const link=x=>x.id?`<button class="pg-nome" data-atleta="${esc(x.id)}" data-chi="${esc(x.f||x.n)}">${esc(x.n)}</button>`:esc(x.n);
+  const link=x=>x.id?`<button class="pg-nome" data-atleta="${esc(x.id)}" data-chi="${esc(x.f||x.n)}">${esc(x.n)}</button>`:`<span class="pg-nome">${esc(x.n)}</span>`;
   const mio=x=>!!x.f&&miei.has(faKey(x.f)),nome=x=>mio(x)?`<span class="pg-mio">${link(x)}</span>`:link(x);
-  const riga=x=>`<tr><th scope="row"${mio(x)?' class="pg-mio"':''}>${link(x)}</th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
+  const riga=x=>`<tr><th scope="row"${mio(x)?' class="pg-mio"':''}><span class="pg-chi">${link(x)}${x.r?`<small class="pg-ruolo">${esc(x.r)}</small>`:''}</span></th>${x.v.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`;
   const giocato=s.giocatori.filter(x=>x.v),tit=giocato.filter(x=>x.tit),panca=giocato.filter(x=>!x.tit);
   const sep=panca.length&&tit.length?`<tr class="pg-sep"><th>Panchina</th><td colspan="${PG_COL.length}"></td></tr>`:'';
   // chi non ha giocato: per scelta dell'allenatore, oppure per un altro motivo (infortunio…)
