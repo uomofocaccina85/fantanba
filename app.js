@@ -1446,7 +1446,7 @@ function viewSquadre(){
    Le tendine di viewSquadre restano (nascoste) e fanno da fonte: dicono chi si può scegliere e
    applicano la scelta con le regole di sempre. Qui cambia solo come si sceglie */
 const SG_RUOLI=[['CENTRI','Centri'],['ALI','Ali'],['GUARDIE','Guardie'],['COACH','Allenatori']];
-const SG={slot:'',multi:'',html:'',indietro:0};
+const SG={slot:'',scambio:0,html:'',indietro:0}; // scambio: 1 le due rose, 2 il riepilogo
 const tendina=slot=>document.querySelector(`#view select[data-slot="${slot}"]`);
 const titoloPosto=slot=>{const[f,i]=slot.split(':');return f==='starters'?POS[+i].label:f==='bench'?'Panchina':'Allenatore'};
 function preparaScelte(){
@@ -1482,30 +1482,22 @@ function elencoScelta(s){
     return lista.length?`<div class="sg-ruolo">${titolo}</div>${lista.map(riga).join('')}`:'';
   }).join('')+(arrivano.length?`<p class="sg-nota">Arrivati con uno scambio, schierabili dalla giornata ${S.giornata+1}: ${arrivano.join(', ')}</p>`:'');
 }
-// più giocatori insieme, per una proposta di scambio: scOffre dalla propria rosa, scChiede da quella dell'altro
-function elencoScambio(){
-  const lato=SG.multi,sq=S.teams[lato==='scOffre'?miaSquadra():ui.scA],rosa=S.rose[sq.name]||[],scelti=new Set(ui[lato].map(norm));
-  const riga=p=>{const si=scelti.has(norm(p.n));return`<button class="sg-riga" data-sc-gioc="${esc(p.n)}" aria-pressed="${si}">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sg-testo"><span class="sg-nome">${esc(p.n)}</span><span class="sg-det">${esc((p.t||'').trim())}</span></span>${si?'<span class="sg-tag qui">✓</span>':''}</button>`};
-  return[...SG_RUOLI,['','Altri']].map(([ruolo,titolo])=>{
-    const lista=rosa.filter(p=>ruolo?p.s===ruolo:!SG_RUOLI.some(([r])=>r===p.s)).sort((a,b)=>byName(a.n,b.n));
-    return lista.length?`<div class="sg-ruolo">${titolo}</div>${lista.map(riga).join('')}`:'';
-  }).join('');
-}
 function apriScelta(slot){
   const s=tendina(slot);if(!s||s.disabled)return;
-  SG.slot=slot;SG.multi='';SG.html='';
+  SG.slot=slot;SG.scambio=0;SG.html='';
   $('#sceltaTitolo').textContent=titoloPosto(slot);
   $('#sceltaSotto').textContent=s.value?'Al posto di '+s.value:'Posto libero';
   mostraScelta();
 }
-function apriSceltaScambio(lato){
-  const mia=miaSquadra();if(mia==null||!S.teams[ui.scA])return;
-  SG.multi=lato;SG.slot='';SG.html='';
-  $('#sceltaTitolo').textContent=lato==='scOffre'?'Cosa cedi':'Cosa ricevi da '+S.teams[ui.scA].name;
+function apriScambio(){
+  const mia=miaSquadra();if(mia==null||!S.teams[ui.scA]||ui.scA===mia)return;
+  SG.scambio=1;SG.slot='';SG.html='';
   mostraScelta();
 }
 function mostraScelta(){
-  $('#sceltaPiede').hidden=!SG.multi;
+  $('#sceltaPiede').hidden=!SG.scambio;
+  $('#scelta').classList.toggle('pieno',!!SG.scambio); // la proposta di scambio prende tutto lo schermo
+  const x=$('#sceltaChiudi');x.textContent=SG.scambio?'←':'✕';x.setAttribute('aria-label',SG.scambio?'Indietro':'Chiudi');
   $('#scelta').hidden=false;document.body.style.overflow='hidden';
   if(!(history.state&&history.state.fantaScelta))history.pushState({fantaScelta:1},''); // il tasto indietro chiude l'elenco
   aggiornaScelta();
@@ -1515,12 +1507,12 @@ function mostraScelta(){
 // se la pagina si ridisegna con l'elenco aperto (voti, formazioni, blocco del turno) l'elenco la segue
 function aggiornaScelta(){
   if($('#scelta').hidden)return;
-  if(SG.multi){
-    if(ui.tab!=='scambi'||miaSquadra()==null||!S.teams[ui.scA])return chiudiScelta();
-    const n=ui[SG.multi].length,quelli=scScelti(SG.multi==='scOffre'?'scChiede':'scOffre');
-    $('#sceltaSotto').textContent=quelli.length?scPareggio(quelli,scScelti(SG.multi)):n?n+(n===1?' giocatore scelto':' giocatori scelti'):'Tocca i giocatori';
-    const html=elencoScambio();if(html===SG.html)return;
-    const c=$('#sceltaCorpo'),y=c.scrollTop;c.innerHTML=html;c.scrollTop=y;SG.html=html;
+  if(SG.scambio){
+    if(ui.tab!=='scambi'||(AUTH.isOwner&&ui.scVista==='diretto')||miaSquadra()==null||!S.teams[ui.scA]||ui.scA===miaSquadra())return chiudiScelta();
+    const v=scSchermata(),c=$('#sceltaCorpo');
+    $('#sceltaTitolo').textContent=v.titolo;$('#sceltaSotto').textContent=v.sotto;
+    if(v.corpo+v.piede===SG.html)return;
+    const y=c.scrollTop;c.innerHTML=v.corpo;c.scrollTop=y;$('#sceltaPiede').innerHTML=v.piede;SG.html=v.corpo+v.piede;
     return;
   }
   const s=tendina(SG.slot);
@@ -1531,7 +1523,7 @@ function aggiornaScelta(){
 }
 function chiudiScelta(daIndietro){
   if($('#scelta').hidden)return;
-  $('#scelta').hidden=true;$('#sceltaCorpo').replaceChildren();SG.multi='';
+  $('#scelta').hidden=true;$('#sceltaCorpo').replaceChildren();SG.scambio=0;
   document.body.style.overflow='';
   if(!daIndietro&&history.state&&history.state.fantaScelta){SG.indietro++;history.back()}
 }
@@ -1546,7 +1538,10 @@ function scegliGiocatore(nome){
 }
 window.addEventListener('popstate',e=>{
   if(SG.indietro>0){SG.indietro--;if(!$('#scelta').hidden)history.pushState({fantaScelta:1},'');return}
-  if(!(e.state&&e.state.fantaScelta))chiudiScelta(true);
+  if(!(e.state&&e.state.fantaScelta)){
+    if(SG.scambio===2&&!$('#scelta').hidden){SG.scambio=1;history.pushState({fantaScelta:1},'');render();return} // dal riepilogo si torna alle rose
+    chiudiScelta(true);
+  }
 });
 
 /* ---------- penalità: il +1 lo aggiunge il database a chi non mette la formazione prima del turno 1 ---------- */
@@ -2335,23 +2330,18 @@ function scScelti(lato){ // i giocatori segnati da una parte, presi dalla rosa d
   const i=lato==='scOffre'?miaSquadra():ui.scA,rosa=i!=null&&S.teams[i]?S.rose[S.teams[i].name]||[]:[];
   return ui[lato].map(n=>rosa.find(p=>norm(p.n)===norm(n))).filter(Boolean);
 }
-function scPareggio(quelli,questi){ // cosa resta da scegliere (e cosa è di troppo) in «questi» per pareggiare «quelli»
-  const a=scConta(quelli),b=scConta(questi),meno={},piu={};
-  Object.keys(SC_PL).forEach(r=>{const d=(a[r]||0)-(b[r]||0);if(d>0)meno[r]=d;if(d<0)piu[r]=-d});
-  return[scParole(meno)&&'Da scegliere: '+scParole(meno),scParole(piu)&&'Di troppo: '+scParole(piu)].filter(Boolean).join(' · ')||'Ruoli pari ✓';
-}
 const scSaldo=nome=>Number((S.credits||{})[nome])||0;
 const scCr=n=>n+(n===1?' credito':' crediti');
 const scQuota=()=>parseInt(ui.scCrediti,10)||0;
 const scQuando=d=>d?new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'}):'';
-function scGiocatore(p,togli){
-  return`<div class="sc-g">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sc-n">${esc(p.n)}<small>${esc([(p.t||'').trim(),SC_RUOLO[p.s]].filter(Boolean).join(' · '))}</small></span>${togli?`<button data-sc-togli="${togli}" data-nome="${esc(p.n)}" aria-label="Togli ${esc(p.n)}">✕</button>`:''}</div>`;
+function scGiocatore(p){
+  return`<div class="sc-g">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sc-n">${esc(p.n)}<small>${esc([(p.t||'').trim(),SC_RUOLO[p.s]].filter(Boolean).join(' · '))}</small></span></div>`;
 }
 const scPago=(x,mia)=>(x.crediti>0?x.da:x.a)===mia; // crediti>0: li dà chi ha proposto; <0: chi riceve
 function scLati(x,mia){ // sempre dal punto di vista di chi guarda
   const ricevuta=x.a===mia,ricevo=ricevuta?x.offre:x.chiede,cedo=ricevuta?x.chiede:x.offre,cr=Math.abs(x.crediti||0),pago=scPago(x,mia);
   const soldi=si=>cr&&si?`<div class="sc-g"><span class="sc-cr" aria-hidden="true">cr</span><span class="sc-n">${scCr(cr)}<small>adeguamento</small></span></div>`:'';
-  return`<div class="sc-lati"><div><div class="eyebrow">Ricevi</div>${(ricevo||[]).map(p=>scGiocatore(p)).join('')}${soldi(!pago)}</div><div><div class="eyebrow">Cedi</div>${(cedo||[]).map(p=>scGiocatore(p)).join('')}${soldi(pago)}</div></div>`;
+  return`<div class="sc-lati"><div><div class="eyebrow">Cedi</div>${(cedo||[]).map(p=>scGiocatore(p)).join('')}${soldi(pago)}</div><div><div class="eyebrow">Ricevi</div>${(ricevo||[]).map(p=>scGiocatore(p)).join('')}${soldi(!pago)}</div></div>`;
 }
 function scRicevuta(x,mia){
   const fermo=propInCorso?'disabled':'';
@@ -2366,24 +2356,50 @@ function scRicevuta(x,mia){
 }
 function scNuova(mia){
   const chi=ui.scA!==mia&&S.teams[ui.scA]?ui.scA:null;
-  let corpo='';
-  if(chi!=null){
-    const offro=scScelti('scOffre'),chiedo=scScelti('scChiede'),mio=S.teams[mia].name,suo=S.teams[chi].name;
-    const quota=scQuota(),chiedoCr=ui.scVerso==='chiedo',chiPaga=chiedoCr?suo:mio;
-    const pari=offro.length>0&&scRuoli(offro)===scRuoli(chiedo),corto=quota>scSaldo(chiPaga);
-    const problema=offro.length&&chiedo.length&&!pari?`Gli scambi sono solo a parità di ruolo: ora cedi ${scParole(scConta(offro))} e ricevi ${scParole(scConta(chiedo))}.`
-      :corto?`${chiedoCr?esc(suo)+(scSaldo(suo)?' ha solo '+scCr(scSaldo(suo)):' non ha crediti residui'):(scSaldo(mio)?'Hai solo '+scCr(scSaldo(mio)):'Non hai crediti residui')}.`:'';
-    const lato=(k,titolo,lista)=>`<div><div class="eyebrow">${titolo}</div>${lista.map(p=>scGiocatore(p,k)).join('')}<button class="sc-scegli" data-sc-scegli="${k}">+ Scegli</button></div>`;
-    corpo=`<div class="sc-lati">${lato('scOffre','Cedi',offro)}${lato('scChiede','Ricevi da '+esc(suo),chiedo)}</div>
+  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Tocca la squadra a cui proporre: la tua rosa è già caricata, accanto alla sua.</p>
+    <div class="chips sc-squadre" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div></section>`;
+}
+// la schermata a tutto schermo: la mia rosa a sinistra, quella dell'altra squadra a destra; si toccano i giocatori,
+// poi «Procedi» porta al riepilogo con i crediti e «Invia proposta»
+const SC_SIGLA={COACH:'AL',CENTRI:'C',ALI:'A',GUARDIE:'G'};
+function scCarta(p,lato,scelti){
+  const nome=String(p.n).trim(),primo=nome.split(/\s+/)[0],cogn=cognome(nome),sigla=SC_SIGLA[p.s]||'';
+  return`<button class="sc-carta${lato==='scChiede'?' dx':''}" data-sc-gioc="${esc(p.n)}" data-lato="${lato}" aria-pressed="${scelti.has(norm(p.n))}" aria-label="${esc([p.n,SC_RUOLO[p.s],(p.t||'').trim()].filter(Boolean).join(', '))}"><span class="sc-viso">${p.s==='COACH'?coachIcon(p.t):jerseyIcon(p.t,p.num)}<span class="sc-r ${sigla}" aria-hidden="true">${sigla}</span></span><span class="sc-testo"><span class="sc-cogn">${esc(cogn)}</span><span class="sc-det">${esc([primo!==cogn?primo:'',(p.t||'').trim()].filter(Boolean).join(' · '))}</span></span></button>`;
+}
+function scColonne(mia,chi){ // riga per riga lo stesso ruolo, in ordine di cognome
+  const mio=S.rose[S.teams[mia].name]||[],suo=S.rose[S.teams[chi].name]||[],miei=new Set(ui.scOffre.map(norm)),suoi=new Set(ui.scChiede.map(norm));
+  let celle='';
+  [...SG_RUOLI,['']].forEach(([ruolo])=>{
+    const di=l=>l.filter(p=>ruolo?p.s===ruolo:!SG_RUOLI.some(([r])=>r===p.s)).sort((a,b)=>byName(a.n,b.n)),L=di(mio),R=di(suo);
+    for(let i=0;i<Math.max(L.length,R.length);i++)celle+=(L[i]?scCarta(L[i],'scOffre',miei):'<span></span>')+(R[i]?scCarta(R[i],'scChiede',suoi):'<span></span>');
+  });
+  return`<div class="sc-colonne">${celle}</div>`;
+}
+function scStato(offro,chiedo,suo){ // cosa manca perché i ruoli tornino
+  if(!offro.length&&!chiedo.length)return'Tocca chi cedi e chi vuoi da '+suo+'.';
+  const a=scConta(offro),b=scConta(chiedo),daSuoi={},daMiei={};
+  Object.keys(SC_PL).forEach(r=>{const d=(a[r]||0)-(b[r]||0);if(d>0)daSuoi[r]=d;if(d<0)daMiei[r]=-d});
+  const manca=[scParole(daSuoi)&&scParole(daSuoi)+' di '+suo,scParole(daMiei)&&scParole(daMiei)+' tra i tuoi'].filter(Boolean).join(' e ');
+  return manca?'Da scegliere: '+manca:`Ruoli pari ✓ (${scParole(a)})`;
+}
+function scSchermata(){
+  const mia=miaSquadra(),chi=ui.scA,mio=S.teams[mia].name,suo=S.teams[chi].name;
+  const offro=scScelti('scOffre'),chiedo=scScelti('scChiede'),pari=offro.length>0&&scRuoli(offro)===scRuoli(chiedo);
+  if(SG.scambio===1)return{titolo:'Proposta di scambio',sotto:'',
+    corpo:`<div class="sc-sfida"><div><b>La tua squadra</b><small>${esc(mio)} · ${scCr(scSaldo(mio))}</small></div><span class="sc-frecce" aria-hidden="true">⇄</span><div class="dx"><b>${esc(suo)}</b><small>${scCr(scSaldo(suo))}</small></div></div>`+scColonne(mia,chi),
+    piede:`<p class="sc-stato" role="status">${esc(scStato(offro,chiedo,suo))}</p><button class="primary" id="scProcedi" ${pari?'':'disabled'}>Procedi</button>`};
+  const quota=scQuota(),chiedoCr=ui.scVerso==='chiedo',corto=quota>scSaldo(chiedoCr?suo:mio);
+  const problema=!pari?`Gli scambi sono solo a parità di ruolo: torna indietro e completa la scelta.`
+    :corto?`${chiedoCr?esc(suo)+(scSaldo(suo)?' ha solo '+scCr(scSaldo(suo)):' non ha crediti residui'):(scSaldo(mio)?'Hai solo '+scCr(scSaldo(mio)):'Non hai crediti residui')}.`:'';
+  return{titolo:'Conferma proposta',sotto:'A '+suo,
+    corpo:`<div class="sc-conferma">${scLati({da:mia,a:chi,offre:offro,chiede:chiedo,crediti:chiedoCr?-quota:quota},mia)}
       <div class="sc-crediti"><div class="eyebrow">Adeguamento in crediti (facoltativo)</div>
         <div class="row"><div class="chips" role="group" aria-label="Chi dà i crediti">${[['do','Li do io'],['chiedo','Li chiedo']].map(([v,l])=>`<button class="chip" data-sc-verso="${v}" aria-pressed="${ui.scVerso===v}">${l}</button>`).join('')}</div>
           <input id="scCrediti" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="0" value="${esc(ui.scCrediti)}" aria-label="Crediti di adeguamento"></div>
         <p class="sub">Crediti residui: tu ${scSaldo(mio)}, ${esc(suo)} ${scSaldo(suo)}.</p></div>
       ${problema?`<div class="warnbox">${problema}</div>`:''}
-      <div class="row" style="margin-top:12px"><button class="primary grow" id="scInvia" ${pari&&!corto&&!propInCorso?'':'disabled'}>Invia proposta</button></div>`;
-  }
-  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Scegli la squadra, poi i giocatori: stesso numero da una parte e dall'altra per ogni ruolo.</p>
-    <div class="chips sc-squadre" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div>${corpo}</section>`;
+      ${giornataAperta()?`<div class="warnbox">La giornata ${S.giornata} è in corso: se ${esc(suo)} accetta, i giocatori scambiati si schierano dalla giornata ${S.giornata+1}. Per la ${S.giornata} restano dov'erano.</div>`:''}</div>`,
+    piede:`<button class="primary" id="scInvia" ${pari&&!corto&&!propInCorso?'':'disabled'}>Invia proposta</button>`};
 }
 function scStoria(x,mia){
   const ricevuta=x.a===mia,altra=ricevuta?x.da_nome:x.a_nome,cr=Math.abs(x.crediti||0),pago=scPago(x,mia);
@@ -2414,7 +2430,7 @@ function scInvia(){
   if(!offre.length||!chiede.length)return toast('Scegli almeno un giocatore da dare e uno da ricevere');
   if(scRuoli(offre)!==scRuoli(chiede))return toast('Gli scambi sono solo a parità di ruolo');
   const crediti=ui.scVerso==='chiedo'?-scQuota():scQuota();
-  return scFai(()=>SCAMBI.proponi(a,offre.map(p=>p.n),chiede.map(p=>p.n),crediti),()=>{ui.scOffre=[];ui.scChiede=[];ui.scCrediti='';ui.scVerso='do';ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
+  return scFai(()=>SCAMBI.proponi(a,offre.map(p=>p.n),chiede.map(p=>p.n),crediti),()=>{chiudiScelta();ui.scOffre=[];ui.scChiede=[];ui.scCrediti='';ui.scVerso='do';ui.scA=null;toast('Proposta inviata a '+S.teams[a].name)});
 }
 function scRispondi(id,si){
   const x=(PROP||[]).find(y=>y.id===id); // insieme alla risposta vanno i crediti che si sono visti sullo schermo
@@ -2425,11 +2441,11 @@ async function scVisto(id){
   const x=(PROP||[]).find(y=>y.id===id);if(x){x.visto=true;render()}
   try{await SCAMBI.visto(id)}catch(e){}
 }
-function scScegli(nome){
-  if(!SG.multi)return;
-  const l=ui[SG.multi],i=l.findIndex(n=>norm(n)===norm(nome));
+function scScegli(lato,nome){
+  if(!SG.scambio||(lato!=='scOffre'&&lato!=='scChiede'))return;
+  const l=ui[lato],i=l.findIndex(n=>norm(n)===norm(nome));
   if(i>=0)l.splice(i,1);else l.push(nome);
-  render(); // ridisegna la pagina e, con lei, l'elenco aperto
+  render(); // ridisegna la pagina e, con lei, la schermata aperta
 }
 function viewScambi(){
   if(!AUTH.isOwner)return viewProposte();
@@ -3313,11 +3329,11 @@ document.addEventListener('click',async e=>{
   }
   if(b.dataset.apriScelta!==undefined)return apriScelta(b.dataset.apriScelta);
   if(b.dataset.scegli!==undefined)return scegliGiocatore(b.dataset.scegli);
-  if(b.id==='sceltaChiudi'||b.id==='sceltaVelo'||b.id==='sceltaFatto')return chiudiScelta();
-  if(b.dataset.scScegli!==undefined)return apriSceltaScambio(b.dataset.scScegli);
-  if(b.dataset.scGioc!==undefined)return scScegli(b.dataset.scGioc);
-  if(b.dataset.scA!==undefined){const i=+b.dataset.scA;if(ui.scA!==i){ui.scA=i;ui.scChiede=[]}return render()}
-  if(b.dataset.scTogli!==undefined){const l=ui[b.dataset.scTogli],i=l.findIndex(n=>norm(n)===norm(b.dataset.nome));if(i>=0)l.splice(i,1);return render()}
+  if(b.id==='sceltaChiudi'&&SG.scambio===2){SG.scambio=1;render();$('#sceltaCorpo').scrollTop=0;return}
+  if(b.id==='sceltaChiudi'||b.id==='sceltaVelo')return chiudiScelta();
+  if(b.dataset.scGioc!==undefined)return scScegli(b.dataset.lato,b.dataset.scGioc);
+  if(b.dataset.scA!==undefined){const i=+b.dataset.scA;if(ui.scA!==i){ui.scA=i;ui.scChiede=[]}render();return apriScambio()}
+  if(b.id==='scProcedi'){SG.scambio=2;render();$('#sceltaCorpo').scrollTop=0;return}
   if(b.dataset.scVerso!==undefined){ui.scVerso=b.dataset.scVerso;return render()}
   if(b.dataset.scvista!==undefined){ui.scVista=b.dataset.scvista;ui.scConferma=null;return render()}
   if(b.dataset.scApri!==undefined){ui.scVista='proposte';return go('scambi')}
