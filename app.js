@@ -2356,7 +2356,7 @@ function scRicevuta(x,mia){
 }
 function scNuova(mia){
   const chi=ui.scA!==mia&&S.teams[ui.scA]?ui.scA:null;
-  return`<section class="card"><h2>Nuova proposta</h2><p class="sub">Tocca la squadra a cui proporre: la tua rosa è già caricata, accanto alla sua.</p>
+  return`<section class="card"><h2>Nuova proposta</h2>
     <div class="chips sc-squadre" role="group" aria-label="Squadra a cui proporre lo scambio">${S.teams.map((t,i)=>i===mia?'':`<button class="chip" data-sc-a="${i}" aria-pressed="${i===chi}">${esc(t.name)}</button>`).join('')}</div></section>`;
 }
 // la schermata a tutto schermo: la mia rosa a sinistra, quella dell'altra squadra a destra; si toccano i giocatori,
