@@ -3449,7 +3449,10 @@ document.addEventListener('click',async e=>{
       res.forEach(r=>{S.standings[r.name]=(Number(S.standings[r.name])||0)+r.lp});
       S.history=(S.history||[]).concat([{giornata:S.giornata,rows:res.map(r=>({name:r.name,total:Math.round(r.total*100)/100,rank:r.rank,lp:r.lp}))}]);
       S.giornata++;calEntry(S.giornata).apertura=new Date().toISOString();
-      S.passaggi=(S.passaggi||[]).filter(x=>x.g>=S.giornata-1); // quelli della giornata appena chiusa servono ad «Annulla chiusura»S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
+      // i passaggi della giornata appena chiusa servono ad «Annulla chiusura»
+      S.passaggi=(S.passaggi||[]).filter(x=>x.g>=S.giornata-1);
+      // per la nuova giornata: via boxscore, punti allenatori e formazioni
+      S.box=[];S.gameResults={};indexBox();faClose();S.teams.forEach(t=>t.coachPts='');svuotaFormazioni();
       ui.edit=false;ui.confirm=false;ui.avvisoChiusura='';ui.msg='';save();syncAllFormations();render();toast('Giornata chiusa. Classifica aggiornata, formazioni azzerate.');return}
     case 'undoBtn':{
       const u=S.undo;S.giornata=u.giornata;S.standings=u.standings;S.box=u.box;S.gameResults=u.gameResults||{};indexBox();
